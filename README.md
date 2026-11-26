@@ -1,8 +1,16 @@
 # Research Synthesis Skill
 
-一个轻量级、可溯源、防幻觉的 **AI Agent 科研文献综合与写作流水线 Skill**（基于 `SKILL.md` 规范 + 纯 Python 标准库工具链）。
+这里是段小段~
+
+*（前排提醒：本项目不包含任何绕过付费墙、破解登录态或自动过验证码的代码）*
+
+此skill为本人在综述文献中针对碳基生物并发数低、上下文短、幻觉严重、模型温度过高制作的契合自身使用需求的一个轻量级、可溯源、防幻觉的 **AI Agent 科研文献综合与写作流水线 Skill**（基于 `SKILL.md` 规范 + 纯 Python 标准库工具链）。
 
 面向需要基于几十到上百篇中英文权威论文撰写**严谨专题报告（`report`）**、**完整学术综述（`review`）**或**生物医疗循证调研（`biomed` / `biomed+review`）**的研究者，将零散文献系统沉淀为带句级原文锚点、零悬空引用的高质量成稿。
+
+这样的skill构筑不需要任何基础，只需要一点ideas，我相信大家也能做出来~本skill最大的贡献是用自己的经验给大家排了一丢丢的雷，同时给出一个低环境依赖的集成常见需求的易复现工具,里面存有不少我的小巧思~ 
+
+如果阅读readme可以看到一些碳基生命留下的注释痕迹，当然了你也可以直接交给agent补齐所有缺失内容www
 
 ---
 
@@ -40,15 +48,19 @@ flowchart TD
 ## 环境要求与依赖
 
 ### 1. 必需环境
+
 - **Python 3.10+**：全部 11 个核心脚本仅使用 Python 标准库（`urllib`、`json`、`csv`、`xml.etree.ElementTree`、`html.parser`、`difflib` 等），**无需 `pip install` 即可直接运行核心流水线**。
 - **任意支持 `SKILL.md` 规范的 AI Coding Agent / 对话式 Agent**（可单代理独立跑完，也可多 Agent 协作）。
 
+*（这里段小段推荐多代理协作，目前的模型还有着明显的特长。可以本地搭建平台或使用cospan、pachat.ai等已有项目）*
+
 ### 2. 可选增强依赖（按需安装）
-| 工具 / 库 | 用途 | 是否必需 | 安装参考 |
-| :--- | :--- | :--- | :--- |
-| `PyMuPDF` (`pymupdf`) | 在 `fetch_fulltext.py` 中深度校验 PDF 页面非空，以及在 `organize_raw.py` 中从 PDF 首页自动提取 DOI 归位 | 可选（未装时自动降级为 PDF 文件头校验） | `pip install pymupdf` |
-| **MinerU** 或 **Docling** | Stage 2 中将纯 PDF（无 XML/HTML 的文献）高保真转为保留双栏顺序、公式与三线表的 Markdown | 可选（仅当库中存在纯 PDF 时推荐） | 参考 [MinerU](https://github.com/opendatalab/MinerU) / [Docling](https://github.com/docling-project/docling) 官方文档 |
-| **Chrome / Edge** | 可选：将 `01_raw` 中仅有 XML/HTML 的文献按需导出为可供导师/合作者阅读的 PDF 文献包 | 可选 | 系统自带浏览器即可 |
+
+| 工具 / 库                             | 用途                                                                                                        | 是否必需                                | 安装参考                                                                                                            |
+| :------------------------------------ | :---------------------------------------------------------------------------------------------------------- | :-------------------------------------- | :------------------------------------------------------------------------------------------------------------------ |
+| `PyMuPDF` (`pymupdf`)             | 在 `fetch_fulltext.py` 中深度校验 PDF 页面非空，以及在 `organize_raw.py` 中从 PDF 首页自动提取 DOI 归位 | 可选（未装时自动降级为 PDF 文件头校验） | `pip install pymupdf`                                                                                             |
+| **MinerU** 或 **Docling** | Stage 2 中将纯 PDF（无 XML/HTML 的文献）高保真转为保留双栏顺序、公式与三线表的 Markdown                     | 可选（仅当库中存在纯 PDF 时推荐）       | 参考 [MinerU](https://github.com/opendatalab/MinerU) / [Docling](https://github.com/docling-project/docling) 官方文档 |
+| **Chrome / Edge**               | 可选：将 `01_raw` 中仅有 XML/HTML 的文献按需导出为可供导师/合作者阅读的 PDF 文献包                        | 可选                                    | 系统自带浏览器即可                                                                                                  |
 
 ---
 
@@ -56,16 +68,19 @@ flowchart TD
 
 脚本支持自动从 **系统环境变量**（Windows 用户环境变量同样自动读取，无需重启终端）或本地配置文件 **`~/.config/research-keys.env`** 读取凭证。脚本**绝不会在终端、日志或项目文件中打印任何密钥值**。
 
-| 环境变量名 | 对应服务与用途 | 获取门槛 | 是否必需 |
-| :--- | :--- | :--- | :--- |
-| `ACADEMIC_EMAIL` | OpenAlex Polite Pool（提速）+ Unpaywall 合法 OA PDF 检索 | 免费，填任意本人邮箱即可 | **强烈推荐** |
-| `OPENALEX_API_KEY` | OpenAlex API 密钥（更高并发与速率配额） | 免费注册 [OpenAlex](https://openalex.org/) | 可选 |
-| `ELSEVIER_API_KEY` | Elsevier ScienceDirect Full-Text API（优先拉取无损 XML 全文） | 免费在 [Elsevier Developer Portal](https://dev.elsevier.com/) 申请；拉全文需机构/高校订阅 IP | 可选 |
-| `WILEY_TDM_TOKEN` | Wiley Text and Data Mining API（合法拉取 Wiley PDF，脚本内置 ≤3 req/s 限速） | 在 [Wiley TDM](https://onlinelibrary.wiley.com/library-info/resources/text-and-datamining) 申请；需机构/高校订阅 IP | 可选 |
-| `SPRINGER_API_KEY` | Springer Nature Open Access API（拉取 JATS XML 全文） | 免费在 [Springer Nature API Portal](https://dev.springernature.com/) 申请 | 可选 |
+*（段小段非常推荐api抓取英文文献，安全高效零人工添加）*
+
+| 环境变量名           | 对应服务与用途                                                                | 获取门槛                                                                                                           | 是否必需           |
+| :------------------- | :---------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------- | :----------------- |
+| `ACADEMIC_EMAIL`   | OpenAlex Polite Pool（提速）+ Unpaywall 合法 OA PDF 检索                      | 免费，填任意本人邮箱即可                                                                                           | **强烈推荐** |
+| `OPENALEX_API_KEY` | OpenAlex API 密钥（更高并发与速率配额）                                       | 免费注册 [OpenAlex](https://openalex.org/)                                                                          | 可选               |
+| `ELSEVIER_API_KEY` | Elsevier ScienceDirect Full-Text API（优先拉取无损 XML 全文）                 | 免费在 [Elsevier Developer Portal](https://dev.elsevier.com/) 申请；拉全文需机构/高校订阅 IP                        | 可选               |
+| `WILEY_TDM_TOKEN`  | Wiley Text and Data Mining API（合法拉取 Wiley PDF，脚本内置 ≤3 req/s 限速） | 在 [Wiley TDM](https://onlinelibrary.wiley.com/library-info/resources/text-and-datamining) 申请；需机构/高校订阅 IP | 可选               |
+| `SPRINGER_API_KEY` | Springer Nature Open Access API（拉取 JATS XML 全文）                         | 免费在 [Springer Nature API Portal](https://dev.springernature.com/) 申请                                           | 可选               |
 
 > **完全零 API Key 也能跑**：不配置任何商业出版社 Key 时，Stage 1a 的 **Europe PMC + OpenAlex 检索与三路雪球**、**知网/万方批量导入**以及 Stage 1b 的 **PMC/Europe PMC 免费 JATS XML 全文下载** 均可直接运行；付费墙文献会自动进入交互式 `待人工下载清单.html` 供你在已授权机构网络下补齐。
 
+*（中文文献很多必须手动补齐，不过我制作了快捷的html辅助下载~）*
 ### 配置方法（二选一）
 
 **方式 A：使用本地密钥文件（推荐，跨平台通用）**
@@ -80,6 +95,7 @@ SPRINGER_API_KEY=
 ```
 
 **方式 B：配置为系统环境变量**
+
 - **Linux / macOS**：在 `~/.zshrc` 或 `~/.bashrc` 中 `export ACADEMIC_EMAIL="..."`
 - **Windows (PowerShell)**：
   ```powershell
@@ -99,17 +115,19 @@ SPRINGER_API_KEY=
 ### 作者亲测工作流案例（Author's Setup）
 
 在作者本人的百篇级中英文文献综述实测中，采用了 **Google Antigravity（AGY）主控 + 命令行调度 Codex CLI** 的混合模式：
+
 - **AGY（主控父代理）**：负责直接运行所有本地 Python 脚本，与用户确定筛选标准；用户已给足研究范围时，自行确定文献卡片的抽取字段和填写规则（Schema），直接开始抽取，无需等待用户确认；大纲经用户确认后，按大纲回读清洗原文分节精写，并在核查阶段行使最终主权裁决；
 - **Codex CLI（并发批处理 + 只读盲审）**：由 AGY 通过命令行异步并发派发多个任务——在卡片抽取阶段按每批 15~20 篇同时并发抽取独立卡片文件，耗时显著压缩且无文件写冲突；在终稿核查阶段以物理只读模式（`--readonly`）分节冷启动挑刺，再由 AGY 逐条回源核实并给出「采纳 / 部分采纳 / 驳回」结论。
 - 实测下来，这种“主控保全局审美与主权 + CLI 子代理扛并发苦力与冷启动异构审查”的组合，在大体量文献任务中既保证了引用与数据零幻觉，又大幅降低了单会话上下文膨胀。
 
-*(提示：该模式不绑定特定工具，你可以替换为任何自己习惯的 Agent + CLI 组合，或完全用单个 Agent 分步执行。)*
+*(提示：该模式不绑定特定工具，你可以替换为任何自己习惯的 Agent + CLI 组合，或完全用单个 Agent 调用子代理甚至分步执行。)*
 
 ---
 
 ## 安装与快速开始
 
 ### 1. 安装 Skill
+
 将本仓库克隆或复制到你的 AI Agent 技能目录（例如 `~/.gemini/config/skills/research-synthesis`、`~/.claude/skills/research-synthesis` 或任意工作区 `skills/research-synthesis`）：
 
 ```bash
@@ -117,6 +135,7 @@ git clone <your-repo-url> research-synthesis
 ```
 
 ### 2. 初始化一个新课题
+
 ```bash
 # 模式可选：report | review | biomed | biomed+review
 python3 scripts/init_topic.py "./my_research_topic" --title "你的课题名称" --mode review
