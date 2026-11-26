@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+  :root {
+    --bg: #f4f6fa;
+    --surface: #ffffff;
+    --border: #dde3ee;
+    --text: #0f172a;
+    --muted: #64748b;
+    --primary: #2563eb;
+    --primary-bg: #eff6ff;
+    --chip-off-bg: #eef1f6;
+    --chip-off-text: #7b8798;
+    --chip-off-border: #d5dce6;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    margin: 0;
+    padding: 22px 26px 40px;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+
+  .header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .header h1 { margin: 0 0 4px; font-size: 22px; }
+  .sub { margin: 0; font-size: 13px; color: var(--muted); }
+  .stat-pill {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #1e293b;
+  }
+  .stat-pill .num { color: var(--primary); }
+
+  .toolbar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .lbl { font-size: 12px; font-weight: 700; color: #475569; min-width: 60px; }
+  .div { width: 1px; height: 22px; background: #e2e8f0; margin: 0 4px; }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+    background: var(--chip-off-bg);
+    color: var(--chip-off-text);
+    border: 2px solid transparent;
+    box-shadow: inset 0 0 0 1px var(--chip-off-border);
+    transition: all 0.14s ease;
+  }
+  .chip:hover { background: #e4e9f2; color: #334155; }
+  .chip .cnt {
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(100, 116, 139, 0.14);
+    font-weight: 600;
+  }
+  .chip.empty-opt { opacity: 0.45; }
+  .chip.active {
+    background: var(--primary-bg);
+    color: #1d4ed8;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+    font-weight: 700;
+  }
+  .chip.st-inc.active { background: #f0fdf4; color: #15803d; border-color: #16a34a; box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.14); }
+  .chip.tier-S.active { background: #fef2f2; color: #dc2626; border-color: #dc2626; box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.14); }
+  .chip.tier-A.active { background: #fff7ed; color: #c2410c; border-color: #ea580c; box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.14); }
+  .chip.tier-B.active { background: #eff6ff; color: #1d4ed8; border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14); }
+  .chip.tier-C.active { background: #f1f5f9; color: #334155; border-color: #475569; box-shadow: 0 0 0 2px rgba(71, 85, 105, 0.14); }
+  .chip.auth-T1.active { background: #f5f3ff; color: #6d28d9; border-color: #7c3aed; box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.14); }
+
+  input.search {
+    padding: 7px 12px;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 13px;
+    min-width: 240px;
+    flex: 1;
+    max-width: 380px;
+    outline: none;
+  }
+  input.search:focus { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12); }
+
+  .btn-reset {
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px dashed #94a3b8;
+    background: #fff;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: none;
+  }
+  .btn-reset.visible { display: inline-flex; }
+  .btn-reset:hover { border-color: #ef4444; color: #dc2626; background: #fef2f2; }
+
+  .table-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  }
+  table { width: 100%; border-collapse: collapse; }
+  th, td {
+    padding: 10px 11px;
+    border-bottom: 1px solid #e8edf5;
+    text-align: left;
+    vertical-align: top;
+    font-size: 13px;
+  }
+  th {
+    background: #f1f5f9;
+    font-weight: 700;
+    font-size: 12px;
+    color: #334155;
+    white-space: nowrap;
+  }
+  tbody tr:hover { background: #f8fafc; }
+
+  .id-num { font-weight: 700; font-size: 13.5px; color: #0f172a; }
+  .badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .b-inc { background: #dcfce7; color: #166534; }
+  .b-exc { background: #f1f5f9; color: #475569; }
+  .b-pen { background: #fef3c7; color: #92400e; }
+  .b-avail { background: #e0f2fe; color: #0369a1; }
+  .b-miss { background: #fee2e2; color: #991b1b; }
+  .b-S { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+  .b-A { background: #ffedd5; color: #c2410c; border: 1px solid #fed7aa; }
+  .b-B { background: #dbeafe; color: #1d4ed8; border: 1px solid #bfdbfe; }
+  .b-C { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
+  .b-UNRATED { background: #f8fafc; color: #94a3b8; border: 1px dashed #cbd5e1; }
+  .b-T1 { background: #ede9fe; color: #6d28d9; }
+  .b-T2 { background: #e0f2fe; color: #0369a1; }
+  .b-T3 { background: #ccfbf1; color: #0f766e; }
+  .b-zh { background: #fef3c7; color: #92400e; }
+  .b-en { background: #dbeafe; color: #1e40af; }
+
+  .title { font-weight: 600; color: #0f172a; margin-bottom: 3px; }
+  .reason { font-size: 12px; color: #475569; margin-bottom: 2px; }
+  .auth-note { font-size: 11.5px; color: var(--muted); }
+  .actions { white-space: nowrap; }
+  a.btn {
+    display: inline-block;
+    padding: 4px 9px;
+    margin: 2px 3px 2px 0;
+    border-radius: 6px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    text-decoration: none;
+    border: 1px solid #bfdbfe;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  a.btn:hover { background: var(--primary); color: #fff; border-color: var(--primary); }
+  a.btn.local { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
+  a.btn.local:hover { background: #16a34a; color: #fff; border-color: #16a34a; }
+
+  .empty { text-align: center; padding: 36px 16px; color: var(--muted); font-size: 14px; display: none; }
+</style>
+</head>
+<body>
+<div class="header">
+  <div>
+    <h1>{{TITLE}}</h1>
+    <p class="sub">{{SUBTITLE}}</p>
+  </div>
+  <div class="stat-pill" id="stat"></div>
+</div>
+
+<div class="toolbar">
+  <div class="row">
+    <span class="lbl">筛选状态</span>
+    <button class="chip st-inc" data-screen="included" onclick="toggleSet('screens','included')">已入选 <span class="cnt" id="c-sc-included">0</span></button>
+    <button class="chip" data-screen="excluded" onclick="toggleSet('screens','excluded')">未入选 <span class="cnt" id="c-sc-excluded">0</span></button>
+    <button class="chip" data-screen="unscreened" onclick="toggleSet('screens','unscreened')">待筛选 <span class="cnt" id="c-sc-unscreened">0</span></button>
+    <div class="div"></div>
+    <span class="lbl" style="min-width:44px">全文</span>
+    <button class="chip" data-ft="available" onclick="toggleSet('fts','available')">已有原文 <span class="cnt" id="c-ft-available">0</span></button>
+    <button class="chip" data-ft="pending" onclick="toggleSet('fts','pending')">待补全文 <span class="cnt" id="c-ft-pending">0</span></button>
+    <div class="div"></div>
+    <input id="q" class="search" placeholder="搜索标题 / 作者 / 期刊 / Pxxx / 评级理由..." oninput="render()">
+    <button id="btnReset" class="btn-reset" onclick="resetAll()">✕ 清空筛选</button>
+  </div>
+
+  <div class="row">
+    <span class="lbl">课题重要度</span>
+    <button class="chip tier-S" data-tier="S" onclick="toggleSet('tiers','S')">S 核心 <span class="cnt" id="c-tier-S">0</span></button>
+    <button class="chip tier-A" data-tier="A" onclick="toggleSet('tiers','A')">A 重点 <span class="cnt" id="c-tier-A">0</span></button>
+    <button class="chip tier-B" data-tier="B" onclick="toggleSet('tiers','B')">B 备选 <span class="cnt" id="c-tier-B">0</span></button>
+    <button class="chip tier-C" data-tier="C" onclick="toggleSet('tiers','C')">C 排除 <span class="cnt" id="c-tier-C">0</span></button>
+    <button class="chip" data-tier="UNRATED" onclick="toggleSet('tiers','UNRATED')">待评级 <span class="cnt" id="c-tier-UNRATED">0</span></button>
+    <div class="div"></div>
+    <span class="lbl" style="min-width:44px">权威度</span>
+    <button class="chip auth-T1" data-auth="T1" onclick="toggleSet('auths','T1')">T1 <span class="cnt" id="c-auth-T1">0</span></button>
+    <button class="chip" data-auth="T2" onclick="toggleSet('auths','T2')">T2 <span class="cnt" id="c-auth-T2">0</span></button>
+    <button class="chip" data-auth="T3" onclick="toggleSet('auths','T3')">T3 <span class="cnt" id="c-auth-T3">0</span></button>
+    <button class="chip" data-auth="UNRATED" onclick="toggleSet('auths','UNRATED')">未评 <span class="cnt" id="c-auth-UNRATED">0</span></button>
+    <div class="div"></div>
+    <span class="lbl" style="min-width:34px">语种</span>
+    <button class="chip" data-lang="zh" onclick="toggleSet('langs','zh')">中文 <span class="cnt" id="c-lang-zh">0</span></button>
+    <button class="chip" data-lang="en" onclick="toggleSet('langs','en')">英文 <span class="cnt" id="c-lang-en">0</span></button>
+  </div>
+
+  <div class="row">
+    <span class="lbl">排序方式</span>
+    <button class="chip" data-sort="importance" onclick="setSort('importance')">按课题重要度（S→A→B→C）↓</button>
+    <button class="chip" data-sort="authority" onclick="setSort('authority')">按来源权威度（T1→T2→T3）↓</button>
+    <button class="chip" data-sort="year" onclick="setSort('year')">按发表年份 ↓</button>
+    <button class="chip" data-sort="id" onclick="setSort('id')">按编号（P001↑）</button>
+  </div>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>编号 / 状态</th>
+        <th>双轨评级</th>
+        <th>年份</th>
+        <th>第一作者</th>
+        <th>期刊 / 来源</th>
+        <th>标题与评级说明</th>
+        <th>打开 / 链接</th>
+      </tr>
+    </thead>
+    <tbody id="tb"></tbody>
+  </table>
+  <div class="empty" id="empty">当前筛选条件下没有匹配文献，点击激活标签取消或点击「清空筛选」。</div>
+</div>
+
+<script>
+const ITEMS = {{ROWS_JSON}};
+const st = {
+  screens: new Set(),
+  fts: new Set(),
+  tiers: new Set(),
+  auths: new Set(),
+  langs: new Set(),
+  sortBy: 'importance',
+};
+
+function esc(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function setCount(id, val) {
+  const el = document.getElementById(id);
+  if (el) {
+    el.textContent = val;
+    if (val === 0 && el.parentElement) el.parentElement.classList.add('empty-opt');
+  }
+}
+
+function initCounts() {
+  const sc = { included: 0, excluded: 0, unscreened: 0 };
+  const ft = { available: 0, pending: 0 };
+  const ti = { S: 0, A: 0, B: 0, C: 0, UNRATED: 0 };
+  const au = { T1: 0, T2: 0, T3: 0, UNRATED: 0 };
+  const lg = { zh: 0, en: 0 };
+  for (const r of ITEMS) {
+    sc[r.screen_key] = (sc[r.screen_key] || 0) + 1;
+    ft[r.ft_key] = (ft[r.ft_key] || 0) + 1;
+    ti[r.tier_key] = (ti[r.tier_key] || 0) + 1;
+    au[r.auth_key] = (au[r.auth_key] || 0) + 1;
+    lg[r.lang] = (lg[r.lang] || 0) + 1;
+  }
+  Object.entries(sc).forEach(([k, v]) => setCount('c-sc-' + k, v));
+  Object.entries(ft).forEach(([k, v]) => setCount('c-ft-' + k, v));
+  Object.entries(ti).forEach(([k, v]) => setCount('c-tier-' + k, v));
+  Object.entries(au).forEach(([k, v]) => setCount('c-auth-' + k, v));
+  Object.entries(lg).forEach(([k, v]) => setCount('c-lang-' + k, v));
+}
+
+function toggleSet(key, val) {
+  if (st[key].has(val)) st[key].delete(val);
+  else st[key].add(val);
+  render();
+}
+
+function setSort(mode) { st.sortBy = mode; render(); }
+
+function resetAll() {
+  st.screens.clear(); st.fts.clear(); st.tiers.clear(); st.auths.clear(); st.langs.clear();
+  document.getElementById('q').value = '';
+  render();
+}
+
+function render() {
+  document.querySelectorAll('[data-screen]').forEach(b => b.classList.toggle('active', st.screens.has(b.dataset.screen)));
+  document.querySelectorAll('[data-ft]').forEach(b => b.classList.toggle('active', st.fts.has(b.dataset.ft)));
+  document.querySelectorAll('[data-tier]').forEach(b => b.classList.toggle('active', st.tiers.has(b.dataset.tier)));
+  document.querySelectorAll('[data-auth]').forEach(b => b.classList.toggle('active', st.auths.has(b.dataset.auth)));
+  document.querySelectorAll('[data-lang]').forEach(b => b.classList.toggle('active', st.langs.has(b.dataset.lang)));
+  document.querySelectorAll('[data-sort]').forEach(b => b.classList.toggle('active', st.sortBy === b.dataset.sort));
+
+  const kw = document.getElementById('q').value.trim().toLowerCase();
+  const hasAny = st.screens.size || st.fts.size || st.tiers.size || st.auths.size || st.langs.size || kw;
+  document.getElementById('btnReset').classList.toggle('visible', !!hasAny);
+
+  const rows = ITEMS.filter(r => {
+    if (st.screens.size && !st.screens.has(r.screen_key)) return false;
+    if (st.fts.size && !st.fts.has(r.ft_key)) return false;
+    if (st.tiers.size && !st.tiers.has(r.tier_key)) return false;
+    if (st.auths.size && !st.auths.has(r.auth_key)) return false;
+    if (st.langs.size && !st.langs.has(r.lang)) return false;
+    if (kw) {
+      const hay = (r.id + ' ' + r.title + ' ' + r.first_author + ' ' + r.venue + ' ' + r.year + ' ' + r.reason + ' ' + r.auth_reason).toLowerCase();
+      if (!hay.includes(kw)) return false;
+    }
+    return true;
+  });
+
+  rows.sort((a, b) => {
+    if (st.sortBy === 'importance') {
+      if (b.imp_rank !== a.imp_rank) return b.imp_rank - a.imp_rank;
+      if (b.auth_rank !== a.auth_rank) return b.auth_rank - a.auth_rank;
+      if (b.year_num !== a.year_num) return b.year_num - a.year_num;
+      return a.id.localeCompare(b.id, undefined, { numeric: true });
+    }
+    if (st.sortBy === 'authority') {
+      if (b.auth_rank !== a.auth_rank) return b.auth_rank - a.auth_rank;
+      if (b.imp_rank !== a.imp_rank) return b.imp_rank - a.imp_rank;
+      return b.year_num - a.year_num;
+    }
+    if (st.sortBy === 'year') {
+      if (b.year_num !== a.year_num) return b.year_num - a.year_num;
+      return b.imp_rank - a.imp_rank;
+    }
+    return a.id.localeCompare(b.id, undefined, { numeric: true });
+  });
+
+  document.getElementById('stat').innerHTML = `当前显示 <span class="num">${rows.length}</span> / ${ITEMS.length} 篇`;
+  const tb = document.getElementById('tb');
+  const emptyEl = document.getElementById('empty');
+  if (rows.length === 0) {
+    tb.innerHTML = '';
+    emptyEl.style.display = 'block';
+    return;
+  }
+  emptyEl.style.display = 'none';
+
+  tb.innerHTML = rows.map(r => {
+    const scBadge = r.screen_key === 'included'
+      ? '<span class="badge b-inc">已入选</span>'
+      : (r.screen_key === 'excluded' ? '<span class="badge b-exc">未入选</span>' : '<span class="badge b-pen">待筛选</span>');
+    const ftBadge = r.ft_key === 'available'
+      ? '<span class="badge b-avail">已有原文</span>'
+      : '<span class="badge b-miss">待补</span>';
+    const tierTxt = r.tier_key === 'UNRATED'
+      ? '重要度待评'
+      : (r.imp_score > 0 ? `${r.tier_key} 级 (${r.imp_score})` : `${r.tier_key} 级`);
+    const authTxt = r.auth_key === 'UNRATED' ? '权威度未评' : r.auth_key;
+
+    const btns = [];
+    if (r.local_rel) {
+      btns.push(`<a class="btn local" href="${encodeURI(r.local_rel)}" target="_blank">本地原文</a>`);
+    }
+    for (const l of (r.links || [])) {
+      btns.push(`<a class="btn" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`);
+    }
+
+    return `<tr>
+      <td style="white-space:nowrap">
+        <div class="id-num">${esc(r.id)}</div>
+        <div class="badges">${scBadge} ${ftBadge} <span class="badge b-${esc(r.lang)}">${r.lang === 'zh' ? '中' : 'EN'}</span></div>
+      </td>
+      <td style="white-space:nowrap">
+        <div><span class="badge b-${esc(r.tier_key)}">${esc(tierTxt)}</span></div>
+        <div class="badges"><span class="badge b-${esc(r.auth_key)}">${esc(authTxt)}</span></div>
+      </td>
+      <td style="white-space:nowrap">${esc(r.year)}</td>
+      <td style="max-width:120px">${esc(r.first_author)}</td>
+      <td style="max-width:170px">${esc(r.venue)}</td>
+      <td>
+        <div class="title">${esc(r.title)}</div>
+        ${r.reason ? `<div class="reason">${esc(r.reason)}</div>` : ''}
+        ${r.auth_reason ? `<div class="auth-note">权威度依据：${esc(r.auth_reason)}</div>` : ''}
+      </td>
+      <td class="actions">${btns.join('')}</td>
+    </tr>`;
+  }).join('');
+}
+
+initCounts();
+render();
+</script>
+</body>
+</html>

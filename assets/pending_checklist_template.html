@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+  :root {
+    --bg: #f4f6fa;
+    --surface: #ffffff;
+    --border: #dde3ee;
+    --text: #0f172a;
+    --muted: #64748b;
+    --primary: #2563eb;
+    --primary-bg: #eff6ff;
+    --t1: #dc2626;
+    --t1-bg: #fef2f2;
+    --t2: #2563eb;
+    --t2-bg: #eff6ff;
+    --t3: #0d9488;
+    --t3-bg: #f0fdfa;
+    --unrated: #7c3aed;
+    --unrated-bg: #f5f3ff;
+    --chip-off-bg: #eef1f6;
+    --chip-off-text: #7b8798;
+    --chip-off-border: #d5dce6;
+    --done-green: #16a34a;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    margin: 0;
+    padding: 22px 26px 40px;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+
+  .header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .header h1 {
+    margin: 0 0 4px;
+    font-size: 22px;
+    letter-spacing: -0.01em;
+  }
+  .sub {
+    margin: 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .sub code {
+    background: #e2e8f0;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 12px;
+    color: #1e293b;
+  }
+  .stat-pill {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #1e293b;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+  .stat-pill .num { color: var(--primary); }
+
+  .toolbar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .toolbar-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .group-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: #475569;
+    margin-right: 2px;
+    min-width: 58px;
+  }
+  .divider {
+    width: 1px;
+    height: 22px;
+    background: #e2e8f0;
+    margin: 0 4px;
+  }
+
+  /* Toggle filter chips: inactive = obvious gray; active = vivid 2px border + tinted surface */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+    background: var(--chip-off-bg);
+    color: var(--chip-off-text);
+    border: 2px solid transparent;
+    box-shadow: inset 0 0 0 1px var(--chip-off-border);
+    transition: all 0.14s ease;
+  }
+  .chip:hover {
+    background: #e4e9f2;
+    color: #334155;
+  }
+  .chip .cnt {
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(100, 116, 139, 0.14);
+    color: inherit;
+    font-weight: 600;
+  }
+  .chip.active {
+    background: var(--primary-bg);
+    color: #1d4ed8;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+    font-weight: 700;
+  }
+  .chip.active .cnt {
+    background: rgba(37, 99, 235, 0.15);
+    color: #1d4ed8;
+  }
+  .chip.tier-t1.active {
+    background: var(--t1-bg);
+    color: var(--t1);
+    border-color: var(--t1);
+    box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.14);
+  }
+  .chip.tier-t1.active .cnt { background: rgba(220, 38, 38, 0.14); color: var(--t1); }
+  .chip.tier-t2.active {
+    background: var(--t2-bg);
+    color: var(--t2);
+    border-color: var(--t2);
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+  }
+  .chip.tier-t3.active {
+    background: var(--t3-bg);
+    color: var(--t3);
+    border-color: var(--t3);
+    box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.14);
+  }
+  .chip.tier-t3.active .cnt { background: rgba(13, 148, 136, 0.14); color: var(--t3); }
+  .chip.tier-unrated.active {
+    background: var(--unrated-bg);
+    color: var(--unrated);
+    border-color: var(--unrated);
+    box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.14);
+  }
+  .chip.tier-unrated.active .cnt { background: rgba(124, 58, 237, 0.14); color: var(--unrated); }
+  .chip.empty-opt {
+    opacity: 0.45;
+  }
+
+  .btn-primary {
+    padding: 7px 14px;
+    border-radius: 8px;
+    border: 2px solid var(--primary);
+    background: var(--primary);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.14s ease;
+  }
+  .btn-primary:hover { background: #1d4ed8; border-color: #1d4ed8; }
+
+  .btn-reset {
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px dashed #94a3b8;
+    background: #fff;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: none;
+  }
+  .btn-reset.visible { display: inline-flex; align-items: center; }
+  .btn-reset:hover { border-color: #ef4444; color: #dc2626; background: #fef2f2; }
+
+  .search-input {
+    padding: 7px 12px;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 13px;
+    min-width: 220px;
+    flex: 1;
+    max-width: 340px;
+    outline: none;
+    transition: border-color 0.14s ease;
+  }
+  .search-input:focus { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12); }
+
+  .table-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  th, td {
+    padding: 11px 12px;
+    border-bottom: 1px solid #e8edf5;
+    text-align: left;
+    vertical-align: middle;
+    font-size: 13px;
+  }
+  th {
+    background: #f1f5f9;
+    font-weight: 700;
+    color: #334155;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  tbody tr:hover { background: #f8fafc; }
+  tbody tr.done {
+    background: #f8fafc;
+    opacity: 0.5;
+  }
+  tbody tr.done .title {
+    text-decoration: line-through;
+    color: #64748b;
+  }
+
+  /* Large, easy-to-click checkbox cell */
+  td.check-cell {
+    padding: 0;
+    width: 64px;
+    text-align: center;
+  }
+  .check-hit {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 54px;
+    padding: 12px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .check-hit:hover .check-box {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  }
+  .done-cb {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+  }
+  .check-box {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    border: 2.5px solid #94a3b8;
+    background: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.14s ease;
+    flex-shrink: 0;
+  }
+  .check-box svg {
+    width: 17px;
+    height: 17px;
+    stroke: #fff;
+    stroke-width: 3.2;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0;
+    transform: scale(0.6);
+    transition: all 0.14s ease;
+  }
+  .done-cb:checked + .check-box {
+    background: var(--done-green);
+    border-color: var(--done-green);
+    box-shadow: 0 1px 3px rgba(22, 163, 74, 0.3);
+  }
+  .done-cb:checked + .check-box svg {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  .id-col { width: 106px; white-space: nowrap; }
+  .id-num { font-size: 14px; font-weight: 700; color: #0f172a; }
+  .badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .badge.en { background: #dbeafe; color: #1e40af; }
+  .badge.zh { background: #fef3c7; color: #92400e; }
+  .badge.t1 { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+  .badge.t2 { background: #dbeafe; color: #1d4ed8; border: 1px solid #bfdbfe; }
+  .badge.t3 { background: #ccfbf1; color: #0f766e; border: 1px solid #99f6e4; }
+  .badge.unrated { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
+
+  .year-col { width: 58px; font-weight: 600; color: #334155; }
+  .journal-col { max-width: 195px; color: #334155; font-size: 12.5px; }
+  .title { font-weight: 600; font-size: 13.5px; color: #0f172a; margin-bottom: 3px; }
+  .reason { font-size: 12px; color: var(--muted); }
+  .actions { white-space: nowrap; }
+  a.btn {
+    display: inline-block;
+    padding: 5px 10px;
+    margin: 2px 4px 2px 0;
+    border-radius: 6px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    text-decoration: none;
+    border: 1px solid #bfdbfe;
+    font-size: 12px;
+    font-weight: 600;
+    transition: all 0.12s ease;
+  }
+  a.btn:hover { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+  .empty-state {
+    text-align: center;
+    padding: 38px 16px;
+    color: var(--muted);
+    font-size: 14px;
+    display: none;
+  }
+</style>
+</head>
+<body>
+<div class="header">
+  <div>
+    <h1>{{TITLE}}</h1>
+    <p class="sub">{{SUBTITLE}}</p>
+  </div>
+  <div class="stat-pill" id="stat"></div>
+</div>
+
+<div class="toolbar">
+  <div class="toolbar-row">
+    <span class="group-label">快捷操作</span>
+    <button class="btn-primary" onclick="openBatch(5)">批量打开当前未勾选前 5 篇</button>
+    <input type="text" id="searchInput" class="search-input" placeholder="搜索标题 / 期刊 / 编号 Pxxx..." oninput="setQuery(this.value)">
+    <button id="btnReset" class="btn-reset" onclick="resetFilters()">✕ 清空全部筛选</button>
+  </div>
+
+  <div class="toolbar-row">
+    <span class="group-label">重要程度</span>
+    <button class="chip tier-t1" data-filter-tier="T1" onclick="toggleTier('T1')">核心 T1 <span class="cnt" id="cnt-T1">0</span></button>
+    <button class="chip tier-t2" data-filter-tier="T2" onclick="toggleTier('T2')">重要 T2 <span class="cnt" id="cnt-T2">0</span></button>
+    <button class="chip tier-t3" data-filter-tier="T3" onclick="toggleTier('T3')">一般 T3 <span class="cnt" id="cnt-T3">0</span></button>
+    <button class="chip tier-unrated" data-filter-tier="UNRATED" onclick="toggleTier('UNRATED')">待评级 <span class="cnt" id="cnt-UNRATED">0</span></button>
+
+    <div class="divider"></div>
+    <span class="group-label" style="min-width:34px">语种</span>
+    <button class="chip" data-filter-lang="EN" onclick="toggleLang('EN')">英文 EN <span class="cnt" id="cnt-EN">0</span></button>
+    <button class="chip" data-filter-lang="ZH" onclick="toggleLang('ZH')">中文 ZH <span class="cnt" id="cnt-ZH">0</span></button>
+
+    <div class="divider"></div>
+    <span class="group-label" style="min-width:34px">进度</span>
+    <button class="chip" data-filter-done="UNDONE" onclick="toggleDoneFilter('UNDONE')">仅看未勾选</button>
+    <button class="chip" data-filter-done="DONE" onclick="toggleDoneFilter('DONE')">仅看已勾选</button>
+  </div>
+
+  <div class="toolbar-row">
+    <span class="group-label">排序方式</span>
+    <button class="chip" data-sort="importance" onclick="setSort('importance')">按重要程度（T1→T2→T3）↓</button>
+    <button class="chip" data-sort="year" onclick="setSort('year')">按发表年份 ↓</button>
+    <button class="chip" data-sort="id" onclick="setSort('id')">按编号（P001↑）</button>
+    <div class="divider"></div>
+    <button class="chip" id="chipSinkDone" onclick="toggleSinkDone()">已勾选自动沉底</button>
+  </div>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th style="width:64px;text-align:center">完成</th>
+        <th class="id-col">ID / 评级</th>
+        <th class="year-col">年份</th>
+        <th>期刊</th>
+        <th>标题与说明</th>
+        <th>一键打开</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+  <div class="empty-state" id="emptyState">当前筛选条件下没有匹配的文献，点击筛选项取消或点击「清空全部筛选」。</div>
+</div>
+
+<script>
+const STORAGE_KEY = {{STORAGE_KEY}};
+const ITEMS = {{ROWS_JSON}};
+
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch (e) { saved = {}; }
+
+const state = {
+  tiers: new Set(),       // empty = all; toggle adds/removes
+  langs: new Set(),       // empty = all; toggle adds/removes
+  doneFilter: '',         // '' | 'UNDONE' | 'DONE'
+  sortBy: 'importance',   // 'importance' | 'year' | 'id'
+  sinkDone: true,
+  query: '',
+};
+
+const TIER_META = {
+  T1: { label: '核心 T1', cls: 't1' },
+  T2: { label: '重要 T2', cls: 't2' },
+  T3: { label: '一般 T3', cls: 't3' },
+  UNRATED: { label: '待评级', cls: 'unrated' },
+};
+
+function esc(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function initCounts() {
+  const counts = { T1: 0, T2: 0, T3: 0, UNRATED: 0, EN: 0, ZH: 0 };
+  for (const it of ITEMS) {
+    counts[it.tier_key] = (counts[it.tier_key] || 0) + 1;
+    counts[it.lang] = (counts[it.lang] || 0) + 1;
+  }
+  for (const [k, v] of Object.entries(counts)) {
+    const el = document.getElementById('cnt-' + k);
+    if (el) {
+      el.textContent = v;
+      if (v === 0 && el.parentElement) el.parentElement.classList.add('empty-opt');
+    }
+  }
+}
+
+function toggleTier(t) {
+  if (state.tiers.has(t)) state.tiers.delete(t);
+  else state.tiers.add(t);
+  render();
+}
+
+function toggleLang(l) {
+  if (state.langs.has(l)) state.langs.delete(l);
+  else state.langs.add(l);
+  render();
+}
+
+function toggleDoneFilter(mode) {
+  state.doneFilter = (state.doneFilter === mode) ? '' : mode;
+  render();
+}
+
+function setSort(mode) {
+  state.sortBy = mode;
+  render();
+}
+
+function toggleSinkDone() {
+  state.sinkDone = !state.sinkDone;
+  render();
+}
+
+function setQuery(q) {
+  state.query = (q || '').trim().toLowerCase();
+  render();
+}
+
+function resetFilters() {
+  state.tiers.clear();
+  state.langs.clear();
+  state.doneFilter = '';
+  state.query = '';
+  document.getElementById('searchInput').value = '';
+  render();
+}
+
+function toggleItemDone(id, checked) {
+  saved[id] = !!checked;
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch (e) {}
+  render();
+}
+
+function getFilteredSorted() {
+  const q = state.query;
+  const list = ITEMS.filter(it => {
+    const isDone = !!saved[it.id];
+    if (state.tiers.size > 0 && !state.tiers.has(it.tier_key)) return false;
+    if (state.langs.size > 0 && !state.langs.has(it.lang)) return false;
+    if (state.doneFilter === 'UNDONE' && isDone) return false;
+    if (state.doneFilter === 'DONE' && !isDone) return false;
+    if (q) {
+      const hay = (it.id + ' ' + it.title + ' ' + it.journal + ' ' + it.year + ' ' + it.reason).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  list.sort((a, b) => {
+    if (state.sinkDone) {
+      const da = saved[a.id] ? 1 : 0;
+      const db = saved[b.id] ? 1 : 0;
+      if (da !== db) return da - db;
+    }
+    if (state.sortBy === 'importance') {
+      if (b.importance !== a.importance) return b.importance - a.importance;
+      if (b.year_num !== a.year_num) return b.year_num - a.year_num;
+      return a.id.localeCompare(b.id, undefined, { numeric: true });
+    }
+    if (state.sortBy === 'year') {
+      if (b.year_num !== a.year_num) return b.year_num - a.year_num;
+      if (b.importance !== a.importance) return b.importance - a.importance;
+      return a.id.localeCompare(b.id, undefined, { numeric: true });
+    }
+    return a.id.localeCompare(b.id, undefined, { numeric: true });
+  });
+  return list;
+}
+
+function syncToolbarUI() {
+  document.querySelectorAll('[data-filter-tier]').forEach(btn => {
+    btn.classList.toggle('active', state.tiers.has(btn.dataset.filterTier));
+  });
+  document.querySelectorAll('[data-filter-lang]').forEach(btn => {
+    btn.classList.toggle('active', state.langs.has(btn.dataset.filterLang));
+  });
+  document.querySelectorAll('[data-filter-done]').forEach(btn => {
+    btn.classList.toggle('active', state.doneFilter === btn.dataset.filterDone);
+  });
+  document.querySelectorAll('[data-sort]').forEach(btn => {
+    btn.classList.toggle('active', state.sortBy === btn.dataset.sort);
+  });
+  document.getElementById('chipSinkDone').classList.toggle('active', state.sinkDone);
+
+  const hasFilter = state.tiers.size > 0 || state.langs.size > 0 || !!state.doneFilter || !!state.query;
+  document.getElementById('btnReset').classList.toggle('visible', hasFilter);
+}
+
+function render() {
+  syncToolbarUI();
+  const visible = getFilteredSorted();
+  const totalAll = ITEMS.length;
+  const doneAll = ITEMS.filter(it => !!saved[it.id]).length;
+  const doneVis = visible.filter(it => !!saved[it.id]).length;
+
+  document.getElementById('stat').innerHTML =
+    `当前显示 <span class="num">${visible.length}</span> 篇（已完成 ${doneVis}） · 总进度 <span class="num">${doneAll} / ${totalAll}</span>`;
+
+  const tbody = document.getElementById('tbody');
+  const emptyEl = document.getElementById('emptyState');
+
+  if (visible.length === 0) {
+    tbody.innerHTML = '';
+    emptyEl.style.display = 'block';
+    return;
+  }
+  emptyEl.style.display = 'none';
+
+  const html = visible.map(it => {
+    const isDone = !!saved[it.id];
+    const tm = TIER_META[it.tier_key] || TIER_META.UNRATED;
+    const btns = (it.links || []).map(l =>
+      `<a class="btn" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`
+    ).join('');
+    return `
+      <tr class="${isDone ? 'done' : ''}" data-id="${esc(it.id)}" data-url="${esc(it.primary_url)}">
+        <td class="check-cell">
+          <label class="check-hit" title="点击勾选完成">
+            <input type="checkbox" class="done-cb" ${isDone ? 'checked' : ''} onchange="toggleItemDone('${esc(it.id)}', this.checked)">
+            <span class="check-box">
+              <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            </span>
+          </label>
+        </td>
+        <td class="id-col">
+          <div class="id-num">${esc(it.id)}</div>
+          <div class="badges">
+            <span class="badge ${it.lang.toLowerCase()}">${esc(it.lang)}</span>
+            <span class="badge ${tm.cls}">${esc(tm.label)}</span>
+          </div>
+        </td>
+        <td class="year-col">${esc(it.year)}</td>
+        <td class="journal-col">${esc(it.journal)}</td>
+        <td>
+          <div class="title">${esc(it.title)}</div>
+          <div class="reason">${esc(it.reason)}</div>
+        </td>
+        <td class="actions">${btns}</td>
+      </tr>`;
+  }).join('');
+
+  tbody.innerHTML = html;
+}
+
+function openBatch(n) {
+  const visible = getFilteredSorted();
+  let opened = 0;
+  for (const it of visible) {
+    if (saved[it.id]) continue;
+    if (it.primary_url) {
+      window.open(it.primary_url, '_blank', 'noopener');
+      opened++;
+    }
+    if (opened >= n) break;
+  }
+  if (opened === 0) alert('当前筛选下没有可打开的未勾选条目。');
+}
+
+initCounts();
+render();
+</script>
+</body>
+</html>

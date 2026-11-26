@@ -1,0 +1,34 @@
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local secrets & environment files
+.env
+.env.*
+!.env.example
+research-keys.env
+*.key
+*.pem
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Temporary / sample topic outputs
+tmp/
+temp/
+*.log
