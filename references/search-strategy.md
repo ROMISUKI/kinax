@@ -21,17 +21,21 @@ python3 "<skill_dir>/scripts/search_papers.py" venues --query "<主题英文核�
 
 结合侦察报告、课题 PICO 与中文权威对标体系，确定本课题的 **中英文核心期刊白名单（T1/T2）** 与 **3~8 篇已知必引/哨兵文献**。
 
-### Step 2：中英文四路互补召回（自动规则预过滤 + 知网/万方批量导入）
-所有通道统一汇总并去重至 `01_raw/exports/candidates.csv`（脚本默认自动剔除已撤稿文献与 `Erratum / Correction / Letter / Editorial / Comment / Paratext` 噪声，并做预印本→正式版近似合并；`biomed` 模式可加 `--exclude-preprints`）：
+### Step 2：按概念块（Facet）设计中英文多路召回（自动规则预过滤 + 知网/万方导入）
+- **先按概念块拆通道，防维度偏斜**：开检前先把研究问题拆成 **3~5 个子维度/概念块**（如：核心干预/方法、诊断/状态评估、机制/组织学、安全性/不良事件；不适用项明确标 `NA`），确保每个适用维度至少有 1 条独立检索式，避免所有检索式全堆在单一角度。
+- **检索字段红线**：主题检索必须覆盖 **标题 + 摘要**（如 PubMed `[tiab]`/MeSH、Europe PMC `TITLE_ABS:`、知网/万方「主题/篇关摘」），**禁止仅搜标题**（仅搜标题只允许用于已知文献核对）。
+
+所有通道统一汇总并去重至 `01_raw/exports/candidates.csv`（脚本 L0 层**只做形式过滤**——默认剔除撤稿与 `Erratum / Correction / Letter / Editorial / Comment / Paratext` 噪声并做预印本→正式版近似合并，`biomed` 可加 `--exclude-preprints`；**绝不用主题词或 `ex vivo`/`extracted` 等歧义词在脚本层硬排除**）：
 
 1. **通道 A（指南、专家共识与经典里程碑）**：`--sort citations`；
 2. **通道 B（近 3~5 年前沿与核心队列）**：`--from-year <近5年> --sort relevance`；
-3. **通道 C（细分方法学 / 争议 / 并发症专题）**：针对课题细分问题单独拉一条精准检索；
-4. **通道 D（中文文献正式通道 — 必做，绝不敷衍）**：
-   - **知网（CNKI）/ 万方批量导出接入（主力）**：先生成可直接复制的高级检索式存为 `01_raw/exports/中文库检索式.md`，用户在已授权的高校/机构网络下于知网/万方批量导出题录（支持 **RIS `.ris`**、**RefWorks / NoteExpress / EndNote `.txt`/`.enw`**、或含摘要的 **CSV `.csv`**）存入 `01_raw/exports/`，运行一键导入合并：
+3. **通道 C（细分概念块：诊断 / 机制 / 争议 / 不良事件）**：针对非干预类子问题单独开精准检索式，补齐维度盲区；
+4. **通道 D（中文文献正式通道 — 核心控量 + 指南引文补漏）**：
+   - **知网（CNKI）/ 万方批量导出接入（主力）**：先生成可直接复制的高级检索式存为 `01_raw/exports/中文库检索式.md`（优先「主题/篇关摘」），用户在已授权的高校/机构网络下于知网/万方批量导出题录（支持 **RIS `.ris`**、**RefWorks / NoteExpress / EndNote `.txt`/`.enw`**、或含摘要的 **CSV `.csv`**）存入 `01_raw/exports/`，运行一键导入合并：
      ```bash
      python3 "<skill_dir>/scripts/search_papers.py" import-cn "<课题目录>" --from "01_raw/exports/cnki_export.ris" "01_raw/exports/wanfang.csv" --append --out "01_raw/exports/candidates.csv"
      ```
+   - **中文指南/共识参考文献反查（高性价比补漏）**：核心期刊过滤是控量手段而非全覆盖方案；反查 2~3 篇权威中文指南或专家共识的文末参考文献，专门捞回不在核心目录但被权威共识正式引用的高价值中文文献；
    - **国际库中文补充**：同时可用 `search_papers.py search --lang zh --sources epmc,openalex` 补充抓取已被 PubMed / Europe PMC / OpenAlex 收录的中文顶刊（如中华系列期刊等），与知网/万方导出自动去重融合。
 
 ### Step 2.5：哨兵文献召回校验（防检索式盲区）
@@ -56,6 +60,7 @@ python3 "<skill_dir>/scripts/search_papers.py" check-recall "<课题目录>" --f
    - **中英文分轨审视**：评估中文文献时重点看本土人群/临床/政策增量价值与期刊核心等级，**严禁仅因“国际被引为 0”或“无英文摘要”将其归为低权威并误删**。
 2. **AI 摘要分诊 + 粗粒度质量门槛**（百篇以上可并发派发轻量批处理子代理每批 40~50 条初筛）：
    - 严格对照 `AGENTS.md` 中的纳入/排除标准与**摘要级最低质量门槛**（提前拦掉明显撑不起结论的个案/极小样本/无对照/会议摘要/纯观点文），输出 `screen_status`（`included`/`excluded` 或 `MAYBE`）、双轨评级字段（`authority`、`authority_reason`、`importance_tier`、`importance_score`、`importance_reason`）与 `exclude_reason`。
+   - **证据导向排除与防 `MAYBE` 爆炸原则**：严禁按单个关键词（如 `ex vivo`/离体词或标题缺某词）一刀切误杀，排除须给出基于摘要语义的明确理由；摘要已清楚说明在研究其他无关疾病/领域即构成正面反证，直接 `EXCLUDE`；仅当**主题相关但关键边界未报**（如未交代人群分期或研究设计）时才标 `MAYBE`。不同概念块子问题（如诊断、组织学、安全性）按对应子问题维度判 `INCLUDE`，不强求 P+I+O 全部同时命中。
    - **无摘要条目强制规则**：缺失摘要（中文 < 20 字 / 英文 < 40 字符）的条目，**严禁仅凭标题硬判 `INCLUDE`**；标题与主题明显相关者一律标 `MAYBE（缺摘要待核）`，仅当标题/类型明显无关时标 `EXCLUDE`。
 3. **父代理轻量一致性复核（低成本防误杀）**：
    - 批筛完成后，主控父代理无需全量重筛，但必须完成两项复核：① **逐条拍板全部 `MAYBE` 边界条目**（含缺摘要条目）；② **抽查 `EXCLUDE` 中高被引前 10 篇（或随机 5%~10%，中文单独抽查）**，防止重要文献或中文核心被批量误杀。

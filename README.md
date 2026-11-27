@@ -19,9 +19,10 @@
 ## 核心特性
 
 - **六阶段防幻觉流水线**：规则前置落盘 → 权威锚定与中英文召回 → 哨兵召回校验 → 双轨评级摘要分诊 → 三路引文雪球 → 清洗转 MD 埋锚点 → 统一 Schema 结构化卡片与对比矩阵 → 分类树大纲（人工确认关口） → 分节回读原文精写 → 冷启动独立核查与父代理主权裁决 → 一键渲染正式引用终稿。
-- **中英文双轨检索与知网/万方无缝接入**：
-  - 国际库支持 Europe PMC + OpenAlex 自动多路召回，内置规则预过滤（自动拦截已撤稿论文、Erratum/Letter/Editorial 噪声及可选预印本过滤）与近似标题去重（预印本自动优选正式版）。
-  - 中文库支持 `import-cn` 一键解析知网（CNKI）/ 万方批量导出的 **RIS (`.ris`)、RefWorks / NoteExpress / EndNote (`.txt`/`.enw`)、GB18030/UTF-8 CSV (`.csv`)**，并建立中英文期刊权威度对标体系，避免中文核心被国际指标误杀。
+- **概念块（Facet）拆检索 + 中英文双轨无缝接入**：
+  - 开检前将研究问题拆为 3~5 个子维度概念块（如干预/方法、诊断/评估、机制/组织学、安全性/不良事件），防检索维度偏斜；主题检索强制覆盖**标题 + 摘要**（禁止仅搜标题）。
+  - 国际库支持 Europe PMC + OpenAlex 自动多路召回，脚本 L0 层**只做形式预过滤**（自动拦截已撤稿论文、Erratum/Letter/Editorial 噪声及可选预印本过滤，绝不按主题词或离体标本等歧义词一刀切判死）与近似标题去重（预印本自动优选正式版）；摘要分诊按证据语义精准排除（区分“主题无关直接排除”与“主题相关但关键边界未报标 `MAYBE`”，防误杀且防 `MAYBE` 爆炸；生医模式明确人体临床标本组织学 ≠ 动物/体外模型）。
+  - 中文库支持 `import-cn` 一键解析知网（CNKI）/ 万方批量导出的 **RIS (`.ris`)、RefWorks / NoteExpress / EndNote (`.txt`/`.enw`)、GB18030/UTF-8 CSV (`.csv`)**，建立中英文期刊权威度对标体系避免中文核心被国际指标误杀，并辅以**中文指南/共识文末参考文献反查**补捞非核心目录中的高价值文献。
 - **双轨评级 + 两份自动生成的交互式 HTML 面板**：
   - **轨道 1（来源权威度）**：`T1 / T2 / T3` + 依据；
   - **轨道 2（课题重要度）**：`S / A / B / C` + 0–100 评分 + 理由；
@@ -133,7 +134,7 @@ SPRINGER_API_KEY=
 将本仓库克隆或复制到你的 AI Agent 技能目录（例如 `~/.gemini/config/skills/research-synthesis`、`~/.claude/skills/research-synthesis` 或任意工作区 `skills/research-synthesis`）：
 
 ```bash
-git clone <your-repo-url> research-synthesis
+git clone https://github.com/ROMISUKI/research-synthesis.git research-synthesis
 ```
 
 ### 2. 初始化一个新课题

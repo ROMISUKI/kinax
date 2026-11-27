@@ -78,7 +78,7 @@ flowchart TD
 分为两步执行，**先筛后下、API 优先、XML 优先、严禁多套编号打架**：
 
 1. **Stage 1a（规则落盘、中英文召回、哨兵校验、双轨评级分诊与三路雪球）**（详细剧本见 [search-strategy.md](./references/search-strategy.md)）：
-   - **规则落盘 + 权威侦察 + 中英文多路召回**：开工前先在 `AGENTS.md` 填清时间窗、语种、纳入/排除标准与**摘要级最低质量门槛**；再运行 `search_papers.py venues` 锁定顶刊/种子，用 `search_papers.py search` 拉取国际带摘要题录（脚本默认自动规则预过滤撤稿与 Erratum/Letter/Editorial 噪声，`biomed` 可加 `--exclude-preprints`），并将知网/万方批量导出的 `.ris`/`.txt`/`.enw`/`.csv` 经 `search_papers.py import-cn --append` 合并进 `candidates.csv`：
+   - **规则落盘 + 权威侦察 + 按概念块多路召回**：开工前先在 `AGENTS.md` 填清时间窗、语种、纳入/排除标准与**摘要级最低质量门槛**，并将研究问题拆成 **3~5 个概念块（Facet，如干预/诊断/机制/安全性）**防维度偏斜；主题检索必覆盖**标题+摘要**（禁止仅搜标题）。运行 `search_papers.py venues` 锁定顶刊/种子，用 `search_papers.py search` 拉取国际带摘要题录（脚本 L0 层只做形式过滤——剔除撤稿与 Erratum/Letter/Editorial 噪声，绝不按主题词或离体标本等歧义词硬排，`biomed` 可加 `--exclude-preprints`），并将知网/万方批量导出的 `.ris`/`.txt`/`.enw`/`.csv` 经 `search_papers.py import-cn --append` 合并进 `candidates.csv`（辅以中文指南/共识文末参考文献反查补漏）：
      ```bash
      python3 "<skill_dir>/scripts/search_papers.py" venues --query "<核心词>" --out "<课题目录>/01_raw/exports/00_authority_map.md"
      python3 "<skill_dir>/scripts/search_papers.py" search "<课题目录>" --query "<检索式>" --sources epmc,openalex --out "01_raw/exports/candidates.csv" --append
