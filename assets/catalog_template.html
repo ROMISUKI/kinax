@@ -97,6 +97,7 @@
     font-weight: 700;
   }
   .chip.st-inc.active { background: #f0fdf4; color: #15803d; border-color: #16a34a; box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.14); }
+  .chip.us-cited.active { background: #ecfdf5; color: #047857; border-color: #059669; box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.14); }
   .chip.tier-S.active { background: #fef2f2; color: #dc2626; border-color: #dc2626; box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.14); }
   .chip.tier-A.active { background: #fff7ed; color: #c2410c; border-color: #ea580c; box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.14); }
   .chip.tier-B.active { background: #eff6ff; color: #1d4ed8; border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14); }
@@ -178,9 +179,14 @@
   .b-T3 { background: #ccfbf1; color: #0f766e; }
   .b-zh { background: #fef3c7; color: #92400e; }
   .b-en { background: #dbeafe; color: #1e40af; }
+  .b-u-cited { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
+  .b-u-appendix { background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; }
+  .b-u-superseded { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+  .b-u-dropped { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
 
   .title { font-weight: 600; color: #0f172a; margin-bottom: 3px; }
   .reason { font-size: 12px; color: #475569; margin-bottom: 2px; }
+  .usage-note { font-size: 12px; color: #92400e; background: #fffbeb; border-left: 3px solid #f59e0b; padding: 2px 7px; border-radius: 3px; margin: 3px 0; }
   .auth-note { font-size: 11.5px; color: var(--muted); }
   .actions { white-space: nowrap; }
   a.btn {
@@ -246,11 +252,18 @@
   </div>
 
   <div class="row">
-    <span class="lbl">排序方式</span>
-    <button class="chip" data-sort="importance" onclick="setSort('importance')">按课题重要度（S→A→B→C）↓</button>
-    <button class="chip" data-sort="authority" onclick="setSort('authority')">按来源权威度（T1→T2→T3）↓</button>
+    <span class="lbl">成稿去向</span>
+    <button class="chip us-cited" data-usage="cited" onclick="toggleSet('usages','cited')">正文已引 <span class="cnt" id="c-us-cited">0</span></button>
+    <button class="chip" data-usage="appendix" onclick="toggleSet('usages','appendix')">入表/附录 <span class="cnt" id="c-us-appendix">0</span></button>
+    <button class="chip" data-usage="superseded" onclick="toggleSet('usages','superseded')">被更强覆盖 <span class="cnt" id="c-us-superseded">0</span></button>
+    <button class="chip" data-usage="dropped" onclick="toggleSet('usages','dropped')">复核弃用 <span class="cnt" id="c-us-dropped">0</span></button>
+    <button class="chip" data-usage="unset" onclick="toggleSet('usages','unset')">未定去向 <span class="cnt" id="c-us-unset">0</span></button>
+    <div class="div"></div>
+    <span class="lbl" style="min-width:56px">排序方式</span>
+    <button class="chip" data-sort="importance" onclick="setSort('importance')">按课题重要度 ↓</button>
+    <button class="chip" data-sort="authority" onclick="setSort('authority')">按来源权威度 ↓</button>
     <button class="chip" data-sort="year" onclick="setSort('year')">按发表年份 ↓</button>
-    <button class="chip" data-sort="id" onclick="setSort('id')">按编号（P001↑）</button>
+    <button class="chip" data-sort="id" onclick="setSort('id')">按编号 ↑</button>
   </div>
 </div>
 
@@ -280,7 +293,15 @@ const st = {
   tiers: new Set(),
   auths: new Set(),
   langs: new Set(),
+  usages: new Set(),
   sortBy: 'importance',
+};
+
+const USAGE_LABELS = {
+  cited: '正文已引',
+  appendix: '入表/附录',
+  superseded: '被更强覆盖',
+  dropped: '复核弃用',
 };
 
 function esc(s) {
@@ -305,18 +326,21 @@ function initCounts() {
   const ti = { S: 0, A: 0, B: 0, C: 0, UNRATED: 0 };
   const au = { T1: 0, T2: 0, T3: 0, UNRATED: 0 };
   const lg = { zh: 0, en: 0 };
+  const us = { cited: 0, appendix: 0, superseded: 0, dropped: 0, unset: 0 };
   for (const r of ITEMS) {
     sc[r.screen_key] = (sc[r.screen_key] || 0) + 1;
     ft[r.ft_key] = (ft[r.ft_key] || 0) + 1;
     ti[r.tier_key] = (ti[r.tier_key] || 0) + 1;
     au[r.auth_key] = (au[r.auth_key] || 0) + 1;
     lg[r.lang] = (lg[r.lang] || 0) + 1;
+    us[r.usage_key] = (us[r.usage_key] || 0) + 1;
   }
   Object.entries(sc).forEach(([k, v]) => setCount('c-sc-' + k, v));
   Object.entries(ft).forEach(([k, v]) => setCount('c-ft-' + k, v));
   Object.entries(ti).forEach(([k, v]) => setCount('c-tier-' + k, v));
   Object.entries(au).forEach(([k, v]) => setCount('c-auth-' + k, v));
   Object.entries(lg).forEach(([k, v]) => setCount('c-lang-' + k, v));
+  Object.entries(us).forEach(([k, v]) => setCount('c-us-' + k, v));
 }
 
 function toggleSet(key, val) {
@@ -328,7 +352,7 @@ function toggleSet(key, val) {
 function setSort(mode) { st.sortBy = mode; render(); }
 
 function resetAll() {
-  st.screens.clear(); st.fts.clear(); st.tiers.clear(); st.auths.clear(); st.langs.clear();
+  st.screens.clear(); st.fts.clear(); st.tiers.clear(); st.auths.clear(); st.langs.clear(); st.usages.clear();
   document.getElementById('q').value = '';
   render();
 }
@@ -339,10 +363,11 @@ function render() {
   document.querySelectorAll('[data-tier]').forEach(b => b.classList.toggle('active', st.tiers.has(b.dataset.tier)));
   document.querySelectorAll('[data-auth]').forEach(b => b.classList.toggle('active', st.auths.has(b.dataset.auth)));
   document.querySelectorAll('[data-lang]').forEach(b => b.classList.toggle('active', st.langs.has(b.dataset.lang)));
+  document.querySelectorAll('[data-usage]').forEach(b => b.classList.toggle('active', st.usages.has(b.dataset.usage)));
   document.querySelectorAll('[data-sort]').forEach(b => b.classList.toggle('active', st.sortBy === b.dataset.sort));
 
   const kw = document.getElementById('q').value.trim().toLowerCase();
-  const hasAny = st.screens.size || st.fts.size || st.tiers.size || st.auths.size || st.langs.size || kw;
+  const hasAny = st.screens.size || st.fts.size || st.tiers.size || st.auths.size || st.langs.size || st.usages.size || kw;
   document.getElementById('btnReset').classList.toggle('visible', !!hasAny);
 
   const rows = ITEMS.filter(r => {
@@ -351,8 +376,9 @@ function render() {
     if (st.tiers.size && !st.tiers.has(r.tier_key)) return false;
     if (st.auths.size && !st.auths.has(r.auth_key)) return false;
     if (st.langs.size && !st.langs.has(r.lang)) return false;
+    if (st.usages.size && !st.usages.has(r.usage_key)) return false;
     if (kw) {
-      const hay = (r.id + ' ' + r.title + ' ' + r.first_author + ' ' + r.venue + ' ' + r.year + ' ' + r.reason + ' ' + r.auth_reason).toLowerCase();
+      const hay = (r.id + ' ' + r.title + ' ' + r.first_author + ' ' + r.venue + ' ' + r.year + ' ' + r.reason + ' ' + r.auth_reason + ' ' + r.usage_note).toLowerCase();
       if (!hay.includes(kw)) return false;
     }
     return true;
@@ -398,6 +424,9 @@ function render() {
       ? '重要度待评'
       : (r.imp_score > 0 ? `${r.tier_key} 级 (${r.imp_score})` : `${r.tier_key} 级`);
     const authTxt = r.auth_key === 'UNRATED' ? '权威度未评' : r.auth_key;
+    const usageBadge = USAGE_LABELS[r.usage_key]
+      ? `<span class="badge b-u-${esc(r.usage_key)}">${esc(USAGE_LABELS[r.usage_key])}</span>`
+      : '';
 
     const btns = [];
     if (r.local_rel) {
@@ -411,6 +440,7 @@ function render() {
       <td style="white-space:nowrap">
         <div class="id-num">${esc(r.id)}</div>
         <div class="badges">${scBadge} ${ftBadge} <span class="badge b-${esc(r.lang)}">${r.lang === 'zh' ? '中' : 'EN'}</span></div>
+        ${usageBadge ? `<div class="badges">${usageBadge}</div>` : ''}
       </td>
       <td style="white-space:nowrap">
         <div><span class="badge b-${esc(r.tier_key)}">${esc(tierTxt)}</span></div>
@@ -421,6 +451,7 @@ function render() {
       <td style="max-width:170px">${esc(r.venue)}</td>
       <td>
         <div class="title">${esc(r.title)}</div>
+        ${r.usage_note ? `<div class="usage-note">去向说明：${esc(r.usage_note)}</div>` : ''}
         ${r.reason ? `<div class="reason">${esc(r.reason)}</div>` : ''}
         ${r.auth_reason ? `<div class="auth-note">权威度依据：${esc(r.auth_reason)}</div>` : ''}
       </td>

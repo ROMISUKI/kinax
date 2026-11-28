@@ -68,6 +68,7 @@ def main() -> int:
     )
     parser.add_argument("--allow-gap", action="store_true", help="允许草稿保留 [MATERIAL GAP]（默认拦截）")
     parser.add_argument("--ref-heading", default=None, help="自定义参考文献标题（默认按风格自动选择）")
+    parser.add_argument("--no-update-meta", action="store_true", help="不回写 meta.json 的 usage_status 与总目录 HTML")
     args = parser.parse_args()
 
     root = Path(args.topic_dir).resolve()
@@ -158,11 +159,53 @@ def main() -> int:
     out_path.write_text(final_text, encoding="utf-8")
 
     uncited = [pid for pid in sorted(papers.keys()) if pid not in id_to_num]
+    unexplained: list[str] = []
+
+    if not args.no_update_meta:
+        changed = False
+        for raw_k, rec in raw_papers.items():
+            if not isinstance(rec, dict):
+                continue
+            m = re.match(r"^P(\d+)$", raw_k.strip(), re.IGNORECASE)
+            norm_k = normalize_id(m.group(1)) if m else raw_k.strip().upper()
+            if norm_k in id_to_num:
+                if rec.get("usage_status") != "cited":
+                    rec["usage_status"] = "cited"
+                    changed = True
+            else:
+                # Check if paper was included/carded/cleaned yet has no recorded disposition
+                was_active = (
+                    str(rec.get("screen_status") or "").lower() == "included"
+                    or bool(rec.get("md_file"))
+                    or (root / "03_cards" / f"{norm_k}.md").exists()
+                )
+                if was_active and not str(rec.get("usage_status") or "").strip():
+                    unexplained.append(norm_k)
+
+        if changed:
+            meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        try:
+            script_dir = Path(__file__).resolve().parent
+            if str(script_dir) not in sys.path:
+                sys.path.insert(0, str(script_dir))
+            import render_catalog as rcat  # noqa: E402
+
+            cat_path, _ = rcat.render_catalog_html(root, meta)
+            print(f"  - 已同步刷新总目录：{cat_path}")
+        except Exception as e:
+            print(f"[warn] 刷新参考文献总目录失败：{e}", file=sys.stderr)
+
     print(f"渲染成功：{out_path}")
     print(f"  - 引用风格：{args.style}")
     print(f"  - 已引用文献：{len(cited_order)} 篇（{', '.join(cited_order) if cited_order else '无'}）")
     if uncited:
         print(f"  - 库中未引用文献：{len(uncited)} 篇（{', '.join(uncited)}）")
+    if unexplained:
+        print(
+            f"[warn] 以下 {len(unexplained)} 篇已入选/抽卡文献未在正文引用且未填写去向（usage_status / usage_note）："
+            f"{', '.join(unexplained)}。请在 05_outline.md 与 meta.json 补全去向并刷新总目录，避免静默丢弃。",
+            file=sys.stderr,
+        )
     return 0
 
 

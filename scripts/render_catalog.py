@@ -112,12 +112,17 @@ def build_catalog_items(root: Path, papers: dict[str, dict[str, Any]]) -> list[d
         ]
 
         yr = str(info.get("year") or "").strip()
+        us_raw = str(info.get("usage_status") or "").strip().lower()
+        usage_key = us_raw if us_raw in ("cited", "appendix", "superseded", "dropped") else "unset"
+        usage_note = str(info.get("usage_note") or "").strip()[:200]
         items.append(
             {
                 "id": pid,
                 "lang": lang,
                 "screen_key": screen_key,
                 "ft_key": ft_key,
+                "usage_key": usage_key,
+                "usage_note": usage_note,
                 "tier_key": tier_key,
                 "imp_score": imp_score,
                 "imp_rank": imp_rank,

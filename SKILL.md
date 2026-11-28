@@ -136,6 +136,7 @@ flowchart TD
 2. **共识、分歧与缺口（Gap Check）**：列出文献间的矛盾点，以及高频被引用/对比但当前库中缺失的关键文献清单（供用户决定是否定向补采）。
 3. **章节写作蓝图**：每一节写明核心论点、预计篇幅，并**明确绑定本节需要回读的 `paper_id` 列表**。
 4. **魔鬼代言人预检**：简短自查 2~3 条——是否只挑了正面证据（樱桃采摘）？是否存在更强的反例或替代解释？
+5. **卡片去向闭环（不强制全引，但禁静默丢弃）**：不要求硬把每张卡片塞进正文（以免稀释论证），但所有已抽卡却未绑定进正文的文献，必须在 `05_outline.md` 交代明确去向（`appendix` 仅入证据表/附录、`superseded` 已被更强证据覆盖、`dropped` 全文复核后降级/弃用）并同步写入 `meta.json` 的 `usage_status` / `usage_note`（自动展现于 `01_raw/参考文献总目录.html`）；含重要反例或阴性结果的卡片严禁以“篇幅有限”静默弃用。
 
 > **强制停顿**：将 `05_outline.md` 提交用户审阅确认，获得同意后再进入 Stage 5。
 
@@ -154,7 +155,7 @@ flowchart TD
    ```bash
    python3 "<skill_dir>/scripts/render_citations.py" "<课题目录>" --input "06_draft/merged.md" --output "07_final/final.md" --style numeric
    ```
-   （`--style` 支持 `numeric` 即 `[1]`，或 `apa` 即 `(Author, Year)`；若存在 `meta.json` 未登记的悬空编号或未清零的 `[MATERIAL GAP]`，脚本直接报错拦截。）
+   （`--style` 支持 `numeric` 即 `[1]`，或 `apa` 即 `(Author, Year)`；若存在 `meta.json` 未登记的悬空编号或未清零的 `[MATERIAL GAP]`，脚本直接报错拦截；渲染成功后自动将正文已引文献回写为 `usage_status = "cited"`、提示未交代去向的已抽卡文献，并自动刷新 `01_raw/参考文献总目录.html`。）
 3. **洁净交付**：`07_final/` 中只保留最终正确正文，不夹杂修订说明、核查痕迹或“已删除 X”之类的过程备注；过程变动记入 `STATUS.md` 或 `修改记录.md`。
 4. **按需可选：导出给导师/合作者阅读的 PDF 参考文献包（默认不自动生成）**：若需要把参考文献原文发给导师或审稿人查阅，可在课题 `_scripts/` 临时导出独立目录（不改动 `01_raw/`）：① 读取 `meta.json` 与 `07_final/final.md` 末尾引用序 `[01]`–`[N]`，按入选/未入选分两个子目录；② 原版 PDF 无损复制并重命名为 `[引用号][重要度] Pxxx_年份_第一作者_简短标题.pdf`；③ 仅有 `.xml`/`.html` 的文献先经 `xml_to_md.py` 清洗转干净学术排版 HTML，再调用本机 Chrome/Edge `--headless=new --print-to-pdf` 批量转为可读 PDF；④ 根目录附 UTF-8-BOM Excel 对照表（`.csv`）与可点击打开 PDF 的总目录页（`.html`）。
 
