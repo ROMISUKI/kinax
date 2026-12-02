@@ -12,9 +12,16 @@ Features:
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
+import os
 import re
+import ssl
 import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 GAP_RE = re.compile(r"\[MATERIAL\s+GAP[^\]]*\]", re.IGNORECASE)
@@ -55,6 +62,130 @@ def format_apa_inline(pid: str, info: dict) -> str:
     return f"{short_author}, {year}"
 
 
+def normalize_doi(raw: str) -> str:
+    s = (raw or "").strip()
+    s = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"^doi:\s*", "", s, flags=re.IGNORECASE)
+    return urllib.parse.unquote(s).strip().lower().rstrip(".,;)")
+
+
+def _load_academic_email() -> str:
+    val = os.environ.get("ACADEMIC_EMAIL", "").strip()
+    if val:
+        return val
+    env_file = Path.home() / ".config" / "research-keys.env"
+    if env_file.exists():
+        for line in env_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                if k.strip() == "ACADEMIC_EMAIL":
+                    return v.strip().strip('"').strip("'")
+    return ""
+
+
+def _http_get_json(url: str, ua: str, timeout: int = 20) -> tuple[int, dict | None, str]:
+    ctx = ssl.create_default_context()
+    for attempt in range(3):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+                return getattr(resp, "status", 200), json.loads(resp.read().decode("utf-8", errors="replace")), ""
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 500, 502, 503, 504) and attempt < 2:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            body = None
+            try:
+                body = json.loads(e.read().decode("utf-8", errors="replace"))
+            except Exception:
+                pass
+            return e.code, body, f"HTTP {e.code}"
+        except Exception as e:
+            if attempt < 2:
+                time.sleep(1.2 * (attempt + 1))
+                continue
+            return 0, None, str(e)
+    return 0, None, "retry_exhausted"
+
+
+def verify_cited_dois(cited_order: list[str], papers: dict[str, dict]) -> dict:
+    """Verify DOI registration via Handle API + Crossref metadata (stdlib only).
+
+    Distinguishes missing vs inconclusive (transient network/rate errors) and
+    flags title/year mismatches. Registration never proves claim support.
+    """
+    email = _load_academic_email()
+    ua = f"ResearchSynthesisCiteVerify/1.0 (mailto:{email})" if email else "ResearchSynthesisCiteVerify/1.0"
+    report: dict = {
+        "scope": "DOI Handle registration + Crossref metadata identity (does not prove claim support or non-retraction)",
+        "checked": 0,
+        "no_doi": [],
+        "registered": [],
+        "missing": [],
+        "inconclusive": [],
+        "mismatches": [],
+    }
+
+    for pid in cited_order:
+        info = papers.get(pid) or {}
+        doi = normalize_doi(str(info.get("doi") or info.get("doi_or_url") or ""))
+        if not doi or not re.fullmatch(r"10\.\d{4,9}/\S+", doi):
+            report["no_doi"].append(pid)
+            continue
+
+        report["checked"] += 1
+        enc_doi = urllib.parse.quote(doi, safe="/")
+        status, payload, err = _http_get_json(f"https://doi.org/api/handles/{enc_doi}", ua)
+        code = payload.get("responseCode") if isinstance(payload, dict) else None
+        returned = normalize_doi(str(payload.get("handle") or "")) if isinstance(payload, dict) else ""
+
+        if code == 100 and status in (200, 404) and returned == doi:
+            report["missing"].append({"pid": pid, "doi": doi})
+            time.sleep(0.3)
+            continue
+        if status != 200 or code != 1 or returned != doi:
+            report["inconclusive"].append({"pid": pid, "doi": doi, "detail": err or f"status={status},code={code}"})
+            time.sleep(0.3)
+            continue
+
+        # Crossref metadata identity check
+        cr_url = f"https://api.crossref.org/works/{enc_doi}"
+        if email:
+            cr_url += "?" + urllib.parse.urlencode({"mailto": email})
+        cr_status, cr_payload, _ = _http_get_json(cr_url, ua)
+        cr_title = ""
+        cr_year = ""
+        if cr_status == 200 and isinstance(cr_payload, dict):
+            msg = cr_payload.get("message") or {}
+            titles = msg.get("title") or []
+            cr_title = str(titles[0]) if isinstance(titles, list) and titles else ""
+            for f in ("published-print", "published-online", "published", "issued"):
+                dp = (msg.get(f) or {}).get("date-parts") or []
+                if dp and dp[0]:
+                    cr_year = str(dp[0][0])
+                    break
+            local_title = re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "", str(info.get("title") or "").lower())
+            remote_title = re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "", cr_title.lower())
+            local_year = str(info.get("year") or "").strip()
+            title_sim = difflib.SequenceMatcher(None, local_title, remote_title).ratio() if (local_title and remote_title) else 1.0
+            year_diff = bool(local_year and cr_year and local_year.isdigit() and cr_year.isdigit() and abs(int(local_year) - int(cr_year)) > 1)
+            if (len(local_title) >= 12 and len(remote_title) >= 12 and title_sim < 0.55) or year_diff:
+                report["mismatches"].append({
+                    "pid": pid,
+                    "doi": doi,
+                    "local_title": info.get("title", ""),
+                    "crossref_title": cr_title,
+                    "local_year": local_year,
+                    "crossref_year": cr_year,
+                })
+
+        report["registered"].append({"pid": pid, "doi": doi, "crossref_year": cr_year})
+        time.sleep(0.4)
+
+    return report
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="将草稿中的 [Pxx-pY-sZ] 锚点渲染为正式引用与参考文献表")
     parser.add_argument("topic_dir", help="课题目录路径")
@@ -69,6 +200,8 @@ def main() -> int:
     parser.add_argument("--allow-gap", action="store_true", help="允许草稿保留 [MATERIAL GAP]（默认拦截）")
     parser.add_argument("--ref-heading", default=None, help="自定义参考文献标题（默认按风格自动选择）")
     parser.add_argument("--no-update-meta", action="store_true", help="不回写 meta.json 的 usage_status 与总目录 HTML")
+    parser.add_argument("--verify-doi", action="store_true", help="联网通过 DOI Handle API + Crossref 核验已引用文献 DOI 注册与元数据一致性")
+    parser.add_argument("--verify-report", default=None, help="可选：将 --verify-doi 核验结果写入 JSON 报告路径")
     args = parser.parse_args()
 
     root = Path(args.topic_dir).resolve()
@@ -206,6 +339,32 @@ def main() -> int:
             f"{', '.join(unexplained)}。请在 05_outline.md 与 meta.json 补全去向并刷新总目录，避免静默丢弃。",
             file=sys.stderr,
         )
+
+    if args.verify_doi:
+        print("正在联网核验已引用文献 DOI 注册与 Crossref 元数据（仅验证注册与元数据，不证明论断支持）...")
+        vrep = verify_cited_dois(cited_order, papers)
+        print(
+            f"  - DOI 核验结果：已核验 {vrep['checked']} 篇 | 已注册 {len(vrep['registered'])} | "
+            f"未注册(missing) {len(vrep['missing'])} | 网络未定(inconclusive) {len(vrep['inconclusive'])} | "
+            f"元数据疑似不符 {len(vrep['mismatches'])} | 无 DOI 须人工核验 {len(vrep['no_doi'])}"
+        )
+        for item in vrep["missing"]:
+            print(f"  [MISSING DOI] {item['pid']}: {item['doi']}", file=sys.stderr)
+        for item in vrep["mismatches"]:
+            print(
+                f"  [MISMATCH] {item['pid']} ({item['doi']}): local=({item['local_year']}) {item['local_title'][:50]} "
+                f"vs Crossref=({item['crossref_year']}) {item['crossref_title'][:50]}",
+                file=sys.stderr,
+            )
+        if args.verify_report:
+            rp = Path(args.verify_report)
+            if not rp.is_absolute():
+                rp = (root / rp).resolve()
+            rp.parent.mkdir(parents=True, exist_ok=True)
+            rp.write_text(json.dumps(vrep, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            print(f"  - 核验报告已写入：{rp}")
+        if vrep["missing"]:
+            return 4
     return 0
 
 

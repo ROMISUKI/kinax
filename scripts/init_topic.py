@@ -95,6 +95,7 @@ def build_topic_agents(title: str, mode: str) -> str:
         f"- **纳入标准（Inclusion）**：待填（核心研究对象、干预/方法、主要结局或指标）\n"
         f"- **排除标准（Exclusion）**：自动剔除已撤稿/勘误/Letter/Editorial/会议摘要；待补充课题专属排除项\n"
         f"- **摘要级质量门槛**：待填（如最低证据等级、最低样本量/对照要求；{preprint_rule}）\n"
+        f"- **配图偏好（可选）**：默认 Mermaid/表格；如需 AI 概念/机制示意图，请填写你可用的生图工具/模型（如内置生图工具、CLI 生图服务或 API 模型；留空则在 Stage 4 大纲关口主动询问）\n"
         f"- **专属术语与缩写**：待补充\n"
     )
 
@@ -189,7 +190,12 @@ def build_outline(title: str) -> str:
         "> 凡已抽卡但未绑定进正文的文献，须在此交代去向并同步写入 `meta.json`（`usage_status` / `usage_note`），自动展现于 `01_raw/参考文献总目录.html`。包含重要反例或阴性结果的卡片严禁静默弃用。\n\n"
         "| Paper ID | 去向 (`appendix` 入表附录 / `superseded` 被更强覆盖 / `dropped` 复核弃用) | 具体理由（`usage_note`） |\n"
         "| :--- | :--- | :--- |\n"
-        "| - | - | - |\n"
+        "| - | - | - |\n\n"
+        "## 6. 配图规划（可选：大纲关口主动询问用户确认）\n\n"
+        "> 定量数据图必须确定性绘制（表格/matplotlib/Mermaid），分类树优先 Mermaid/SVG；概念/机制/解剖示意图经用户确认后可调用你在 `AGENTS.md` 中填写的 AI 生图工具（成图存 `06_draft/figures/`，出图后须复核文字与箭头）。\n\n"
+        "| 图号 | 对应章节 | 图型 (`Mermaid` / `Python数据图` / `AI概念示意图`) | 表达内容与生图工具偏好 |\n"
+        "| :--- | :--- | :--- | :--- |\n"
+        "| Fig 1 | 待补充 | Mermaid | 领域分类树（Taxonomy） |\n"
     )
 
 
