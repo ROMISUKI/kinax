@@ -11,6 +11,8 @@ __pycache__/
 .env.*
 !.env.example
 research-keys.env
+research-keys.env.*
+!research-keys.env.example
 *.key
 *.pem
 
@@ -32,3 +34,19 @@ desktop.ini
 tmp/
 temp/
 *.log
+my_research_topic/
+01_raw/
+02_clean_md/
+03_cards/
+04_matrix.md
+05_outline.md
+06_draft/
+07_final/
+08_bioinfo/
+09_meta/
+meta.json
+STATUS.md
+操作指南.md
+*/**/AGENTS.md
+_scripts/
+*.h5ad

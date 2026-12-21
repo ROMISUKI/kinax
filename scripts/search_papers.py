@@ -286,7 +286,10 @@ def http_get_json(url: str, timeout: int = 30, retries: int = 2) -> dict[str, An
             last_err = e
             if attempt < retries:
                 time.sleep(1.2 * (attempt + 1))
-    raise RuntimeError(f"API request failed ({url[:100]}...): {last_err}")
+    # Query parameters and server messages may contain API keys, email or search terms.
+    host = urllib.parse.urlsplit(url).hostname
+    reason = f"HTTP {last_err.code}" if isinstance(last_err, urllib.error.HTTPError) else type(last_err).__name__
+    raise RuntimeError(f"API request failed ({host}): {reason}") from None
 
 
 def oa_auth_params() -> dict[str, str]:
@@ -748,6 +751,9 @@ def cmd_search(args: argparse.Namespace) -> int:
     root = Path(args.topic_dir).resolve()
     sources = [s.strip().lower() for s in args.sources.split(",") if s.strip()]
     all_rows: list[dict[str, Any]] = []
+
+    if args.lang == "zh" and re.search(r"[\u4e00-\u9fff]", args.query or ""):
+        print("[tip] --lang zh 筛选论文语种。建议用英文检索式补查国际库，中文库导出题录可用 import-cn 导入。", file=sys.stderr)
 
     if "epmc" in sources:
         try:

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Add stable traceability anchors ([P01-p3-s2] or [P01-s2]) to cleaned Markdown files.
+"""Add stable traceability anchors ([P001-p3-s2] or [P001-s2]) to cleaned Markdown files.
 
 Idempotent: paragraphs already ending with an anchor are preserved unchanged.
-Also registers placeholder entries in meta.json for newly discovered Pxx files
+Also registers placeholder entries in meta.json for newly discovered Pxxx files
 without overwriting existing metadata.
 """
 
@@ -67,6 +67,12 @@ def anchor_markdown(text: str, paper_id: str, min_chars: int) -> tuple[str, int]
     in_frontmatter = False
     current_page: int | None = None
     para_counter_by_page: dict[int | None, int] = {}
+    # Reserve existing IDs before assigning new ones, even for text inserted
+    # before a previously cited paragraph. Never renumber old citations.
+    existing = re.compile(rf"\[{re.escape(paper_id)}(?:-p(\d+))?-s(\d+)\][ \t]*\r?$", re.I | re.M)
+    for page, seq in existing.findall(text):
+        key = int(page) if page else None
+        para_counter_by_page[key] = max(int(seq), para_counter_by_page.get(key, 0))
     added_count = 0
 
     if lines and lines[0].strip() == "---":

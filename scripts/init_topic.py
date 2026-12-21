@@ -44,8 +44,8 @@ MODE_META: dict[str, dict[str, str]] = {
         "stage1_tip": "兼顾领域经典奠基作与最新前沿文献，记录检索词、数据库与时间截点（便于写进 Introduction/Scope）。",
         "stage3_tip": "务必先统一「Taxonomy 分类标签表」再分批抽卡片，同时记录各篇的方法继承/冲突关系。",
         "stage4_tip": "必做一轮雪球补采（Snowballing）：盘点卡片里高频被引用/对比但库中缺失的关键基线文献；画出 Mermaid 分类树。",
-        "stage5_tip": "严禁按“论文 A、论文 B、论文 C”逐段平铺，同一段内把 3~5 篇相关文献放到一起做横向机制与指标对比。",
-        "stage6_extra": "检查是否存在连续 3 段以上单篇罗列，并核对正文、对比矩阵与 Mermaid 分类树命名 100% 一致。",
+        "stage5_tip": "围绕问题组织可比证据，可深读关键研究或跨段综合。作者自主决定结构和表达。",
+        "stage6_extra": "核实检索范围、关键反例和对比口径，核对正文、对比矩阵与 Mermaid 分类树命名一致。",
     },
     "biomed": {
         "label": "正规生物医疗科研（biomed）",
@@ -62,8 +62,8 @@ MODE_META: dict[str, dict[str, str]] = {
         "stage1_tip": "中英文统一 3 位编号 `P001` 起（用 `meta.json` 的 `lang: en/zh` 区分，绝不另起平行编号）；优先 API 拉取 PMC/Elsevier XML，再集中人工补齐中文 PDF 与付费墙文献。",
         "stage3_tip": "先由主控模型定死「生医硬字段 + 分类标签」统一 Schema，再分批抽取 `03_cards/Pxxx.md` 并汇总 `04_matrix.md`。",
         "stage4_tip": "同时输出 Mermaid 分类树（按术式/机制/证据层级）与雪球补采清单（查漏核心指南、经典里程碑 RCT 与中文共识）。",
-        "stage5_tip": "严格区分人体临床证据、不同模型层级及动物/体外证据；同段横向对比多篇研究并逐句紧跟 `[P001-pY-sZ]` 锚点。",
-        "stage6_extra": "重点核查大样本量下的数值零偏差、证据层级外推红线、分类树与矩阵一致性以及无流水账平铺。",
+        "stage5_tip": "严格区分人体临床证据、不同模型层级及动物/体外证据；按问题选择比较方式，论断逐句溯源。",
+        "stage6_extra": "重点核查数值、统计口径、证据层级、反例与外推边界，以及分类树与矩阵一致性。",
     },
 }
 
@@ -89,6 +89,7 @@ def build_topic_agents(title: str, mode: str) -> str:
         f"# 课题配置：{title}\n\n"
         f"- **工作模式**：`{mode}`（遵循 `research-synthesis` 技能规范）\n"
         f"- **成品目标**：待补充（如：严谨中文专题报告 / 完整学术综述 / 循证医学综述）\n"
+        "- **成稿语言**：中文 / English / 双语（独立于检索语种）；目标读者、期刊规范和作者样稿：有则记录。\n"
         f"- **引用风格**：`numeric`（可改为 `apa`）\n"
         f"{extra}"
         f"- **时间窗与语种**：时间窗 = 待填（如近 5 年 + 奠基经典）；语种 = 中英文双轨（中文核心须按中华/CSCD/北大核心对标分级，不得因缺英文摘要或低国际被引误杀）\n"
@@ -115,6 +116,7 @@ def build_status(title: str, mode: str, today: str) -> str:
         "| Stage 3 Schema 与批抽卡片 | 待开始 | - | - | - |\n"
         "| Stage 4 分类树与大纲（人工确认） | 待开始 | - | - | - |\n"
         "| Stage 5 分节回读精写 | 待开始 | - | - | - |\n"
+        "| Stage 5.5 独立整稿审稿 | 待开始 | - | - | 语言、首读/复读、裁决与润色复核见 `06_draft/writing_review.md` |\n"
         "| Stage 6 冷启动核查与终稿渲染 | 待开始 | - | - | - |\n\n"
         "## 文献筛选漏斗（PRISMA 精简流水）\n\n"
         "| 筛选环节 | 英文数量 | 中文数量 | 合计 | 关键口径 / 主要排除理由分布 |\n"
@@ -169,6 +171,8 @@ def build_matrix(mode: str) -> str:
 def build_outline(title: str) -> str:
     return (
         f"# 写作大纲与缺口分析：{title}\n\n"
+        "- **目标读者与核心问题**：\n"
+        "- **拟贡献及比较对象（待证据检验）**：\n\n"
         "## 1. 分类树 / 结构脉络（Taxonomy）\n\n"
         "```mermaid\n"
         "flowchart LR\n"
@@ -199,9 +203,8 @@ def build_outline(title: str) -> str:
     )
 
 
-def build_topic_guide(title: str, mode: str, root: Path) -> str:
+def build_topic_guide(title: str, mode: str) -> str:
     info = MODE_META.get(mode, MODE_META["report"])
-    topic_path = str(root)
     biomed_prep = ""
     if "biomed" in mode:
         biomed_prep = (
@@ -211,7 +214,7 @@ def build_topic_guide(title: str, mode: str, root: Path) -> str:
         f"# 本课题操作指南：{title}\n\n"
         f"- **当前模式**：{info['label']}\n"
         f"- **模式定位**：{info['scope']}\n"
-        f"- **课题目录**：`{topic_path}`\n"
+        "- **课题目录**：本文件所在目录。下文的 `<skill_dir>` 指 `research-synthesis` 的 `SKILL.md` 所在目录。\n"
         f"{biomed_prep}\n"
         "---\n\n"
         "## 一、目录分工速览\n\n"
@@ -225,10 +228,10 @@ def build_topic_guide(title: str, mode: str, root: Path) -> str:
         "| `01_raw/_archive/` | 历史过程日志、缓存、重复/淘汰文件（无损备份） | AI 默认忽略 |\n"
         "| `01_raw/参考文献总目录.html` | 双轨评级（`T1/T2/T3` × `S/A/B/C`）与全库筛选总览页 | `register_papers.py` / `organize_raw.py` 自动刷新 |\n"
         "| `01_raw/待人工下载清单.html` | 双击打开的一键下载与勾选进度页（大号勾选框+按重要度排序） | `fetch_fulltext.py` / `organize_raw.py` 自动刷新 |\n"
-        "| `02_clean_md/` | 清洗后带 `[P001-pY-sZ]` 锚点的干净 MD | `xml_to_md.py` + `html_to_md.py` + PDF 清洗 + `add_anchors.py` |\n"
+        "| `02_clean_md/` | 清洗后的原文 MD 和 `images/Pxxx/` | `xml_to_md.py`、`html_to_md.py`、`mineru_to_md.py`、`add_anchors.py` |\n"
         "| `03_cards/` + `04_matrix.md` | 单篇结构化卡片 + 全局横向对比矩阵 | 主控定 Schema → 分批抽卡 → 统一汇总矩阵 |\n"
         "| `05_outline.md` | 分类树 + 缺口清单 + 章节绑定蓝图 | **★ 唯一强制人工审改关口** |\n"
-        "| `06_draft/` | 分节草稿（`sec_XX.md`）与核查裁决报告 | 主控分节精写 → 冷启动只读核查 → 父代理裁决 |\n"
+        "| `06_draft/` | `sec_XX.md`、`merged.md`、`writing_review.md`、`audit_report.md` | 作者分节精写 → 独立整稿审稿 → 另起事实核查 |\n"
         "| `07_final/` | 替换完正式引用、零修订痕迹的最终成品 | 本地跑 `render_citations.py` 自动渲染 |\n"
         "| `_scripts/` | 本课题临时脚本（不在根目录散落 `.py`） | 按需存放 |\n\n"
         "---\n\n"
@@ -238,7 +241,8 @@ def build_topic_guide(title: str, mode: str, root: Path) -> str:
         "| 本地 Python 脚本（建目录/检索与雪球/导入/去重/拉全文/整理/转 MD/埋锚点/渲染引用） | **主控代理本地直接执行** | 零推理确定性任务，最快最稳 |\n"
         "| 定 Schema（Stage 3a）、大纲审改（Stage 4）、分节精写（Stage 5） | **强推理主控代理（父代理）** | 统筹全局与文字质量，大纲关口必须人机交互确认 |\n"
         "| 批抽结构化卡片（Stage 3b） | **分批执行（可并发派发轻量批处理子代理）** | **每批 10~20 篇**，每批只写各自 `03_cards/Pxxx.md`，全部跑完由父代理统一汇总 `04_matrix.md` 与 `STATUS.md` |\n"
-        "| 冷启动独立核查（Stage 6） | **独立只读会话 / 异构外审子代理 + 父代理主权裁决** | 物理只读防误改；外审仅作对抗式质疑者，**父代理掌握终审主权**，独立回源裁决（持续分歧以父代理为准） |\n\n"
+        "| 独立整稿审稿（Stage 5.5） | 独立只读上下文，按成稿语言选指南 | 先读完整稿，保存第一印象后再看大纲与矩阵；主代理裁决记入 `06_draft/writing_review.md` |\n"
+        "| 独立事实核查（Stage 6） | 另起只读上下文 | 逐条回源核对事实与反例，主代理裁决记入 `06_draft/audit_report.md` |\n\n"
         "---\n\n"
         "## 三、分阶段可直接复制的实操指令\n\n"
         "### Stage 1a：权威锚定 + 中英文召回 + 哨兵校验 + 双轨评级分诊 + 三路滚雪球\n"
@@ -252,7 +256,7 @@ def build_topic_guide(title: str, mode: str, root: Path) -> str:
         "  > 我已把补下的 PDF 放进 `01_raw/manual_drop/`，请运行 `organize_raw.py` 自动认领改名并归位到 `01_raw/papers/`，同时刷新 `参考文献总目录.html`、`待人工下载清单.html` 与 `STATUS.md`。\n\n"
         "### Stage 2：XML / HTML 无损转 MD + PDF 转 MD + 自动埋锚点\n"
         "- **提示词示例**：\n"
-        "  > 按 Stage 2 依次运行 `xml_to_md.py` 与 `html_to_md.py` 将 `01_raw/papers/` 下的 XML 与全文 HTML 转为 MD 存入 `02_clean_md/`；再把剩余纯 PDF 用 MinerU/Docling 清洗为 `02_clean_md/Pxxx.md`；最后运行 `add_anchors.py --pad 3` 注入 `[P001-pY-sZ]` 原文锚点并更新 `STATUS.md`。\n\n"
+        "  > 按 Stage 2 运行 `xml_to_md.py`（按需加 `--fetch-figures`）与 `html_to_md.py`，将 XML 与全文 HTML 转为 MD。剩余纯 PDF 优先本地清洗，已有 MinerU 解析包可用 `mineru_to_md.py --from-zip`，上传云端前须有授权。最后运行 `add_anchors.py --pad 3` 注入原文锚点并更新 `STATUS.md`。\n\n"
         "### Stage 3：定 Schema → 分批抽卡片 → 汇总对比矩阵\n"
         f"- **本模式要点**：{info['stage3_tip']}\n"
         "- **第 1 步（定尺子）**：\n"
@@ -267,12 +271,14 @@ def build_topic_guide(title: str, mode: str, root: Path) -> str:
         f"- **本模式要点**：{info['stage5_tip']}\n"
         "- **提示词示例（每次写 1~2 节最稳）**：\n"
         "  > 按 `05_outline.md` 和 Stage 5 规则，撰写第 1 节与第 2 节至 `06_draft/sec_01.md`、`sec_02.md`。写每节前必须回读本节绑定的 `02_clean_md/Pxxx.md` 原文，句尾紧跟 `[P001-pY-sZ]` 锚点；原文无法支撑处直接标 `[MATERIAL GAP]`，严禁编造。\n\n"
-        "### Stage 6：冷启动独立核查 + 父代理主权裁决 + 一键渲染终稿\n"
+        "### Stage 5.5：独立整稿审稿（交给主代理，不把整段指令转给首读者）\n"
+        "  > 仅按顺序合并 `06_draft/sec_XX.md` 为 `06_draft/merged.md`。按 `<skill_dir>/references/writing-review.md` 选成稿语言，请独立审稿人首读整稿。先保存读后判断，再提供 `05_outline.md`、`04_matrix.md` 和已有期刊规范、作者样稿。首读、复读与裁决记入 `06_draft/writing_review.md`。无法隔离则标记待独立审稿。实质修改先回源；如需语言精修，按 `academic-deai-polish.md` 另存快照，运行 `python3 \"<skill_dir>/scripts/paper_check.py\" compare \"润色前.md\" \"润色后.md\"`。复核差异并更新分节稿、合稿和 `STATUS.md`。\n\n"
+        "### Stage 6：独立事实核查、主代理裁决与终稿渲染\n"
         f"- **本模式核查重点**：{info['stage6_extra']}\n"
         "- **第 1 步（冷启动只读核查与主权裁决）**：\n"
-        "  > 启动独立只读核查会话/子代理，严格按 `fact-check-rubric.md` 对照 `02_clean_md/` 原文逐节挑刺 `06_draft/` 的数值、锚点、外推边界与反例遗漏。外审返回后切勿盲从：由主控父代理把每条质疑当作待检验问题亲自回源复核，结合全局大纲独立给出「采纳 / 部分采纳 / 驳回」裁决（持续意见不合以父代理为准），汇总落盘 `06_draft/audit_report.md`。\n"
+        "  > 另起干净只读上下文，按 `fact-check-rubric.md` 对照 `02_clean_md/`、`meta.json` 和 `04_matrix.md` 逐节核实数值、锚点、外推边界及未引反例；先独立列风险再查移交的事实疑点。主代理亲自回源，记录采纳 / 部分采纳 / 驳回的理由及处理，汇总到 `06_draft/audit_report.md`。\n"
         "- **第 2 步（改完并清零 `[MATERIAL GAP]` 后渲染终稿）**：\n"
-        "  > 修复经核实成立的 BLOCK 项并清零 `[MATERIAL GAP]`（驳回项保留原表述并附原文依据），合并 `06_draft/` 各节为 `06_draft/merged.md`，运行 `render_citations.py` 按 `numeric`（或 `apa`）风格渲染终稿至 `07_final/final.md`，确保无悬空引用与修订痕迹，并更新 `STATUS.md`。\n"
+        "  > 修复并复验成立的 BLOCK 项，清零 `[MATERIAL GAP]`，重新合并最新版 `sec_XX.md` 为 `06_draft/merged.md`。在课题目录执行 `python3 \"<skill_dir>/scripts/paper_check.py\" anchors .`，退出码 0 且回源核查完成后，对同一合稿运行 `render_citations.py` 按 `numeric`（或 `apa`）渲染至 `07_final/final.md`，更新 `STATUS.md`。\n"
     )
 
 
@@ -301,7 +307,7 @@ def main() -> int:
         root / "meta.json": build_meta(args.title, args.mode, today),
         root / "04_matrix.md": build_matrix(args.mode),
         root / "05_outline.md": build_outline(args.title),
-        root / "操作指南.md": build_topic_guide(args.title, args.mode, root),
+        root / "操作指南.md": build_topic_guide(args.title, args.mode),
     }
 
     print(f"Topic initialized: {root} (mode={args.mode})")

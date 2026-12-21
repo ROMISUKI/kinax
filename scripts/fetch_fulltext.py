@@ -96,7 +96,12 @@ def http_get(
     timeout: int = 35,
 ) -> tuple[int, dict[str, str], bytes, str]:
     """Perform HTTP GET returning (status_code, lowercased_headers, body, error_msg)."""
-    req = urllib.request.Request(url, headers=headers or {}, method="GET")
+    req = urllib.request.Request(url, method="GET")
+    for name, value in (headers or {}).items():
+        if name.lower() in {"x-els-apikey", "wiley-tdm-client-token", "authorization"}:
+            req.add_unredirected_header(name, value)
+        else:
+            req.add_header(name, value)
     ctx = ssl.create_default_context()
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
@@ -111,17 +116,17 @@ def http_get(
         except Exception:
             pass
         resp_headers = {k.lower(): v for k, v in (e.headers.items() if e.headers else [])}
-        snippet = err_body.decode("utf-8", errors="ignore").strip().replace("\n", " ")[:180]
-        return e.code, resp_headers, err_body, f"HTTP {e.code}: {e.reason}" + (f" ({snippet})" if snippet else "")
+        # Response bodies can echo credentials; keep them out of persisted notes.
+        return e.code, resp_headers, err_body, f"HTTP {e.code}"
     except Exception as e:
-        return 0, {}, b"", f"{type(e).__name__}: {e}"
+        return 0, {}, b"", type(e).__name__
 
 
 def validate_pdf(data: bytes, min_bytes: int = 15000) -> tuple[bool, str]:
     if not data or len(data) < min_bytes:
         return False, f"too small ({len(data)} bytes)"
     if not data[:16].lstrip().startswith(b"%PDF"):
-        return False, f"not PDF header: {data[:32]!r}"
+        return False, "not PDF header"
     try:
         import pymupdf
 
@@ -139,7 +144,7 @@ def validate_pdf(data: bytes, min_bytes: int = 15000) -> tuple[bool, str]:
     except ImportError:
         return True, f"valid PDF header ({len(data)}B)"
     except Exception as e:
-        return False, f"pymupdf error: {e}"
+        return False, f"pymupdf error: {type(e).__name__}"
 
 
 def validate_fulltext_xml(data: bytes) -> tuple[bool, str]:
@@ -351,7 +356,7 @@ def try_unpaywall_and_openalex(doi: str, email: str, oa_key: str, ua: str) -> tu
         if status == 200:
             ok, msg = validate_pdf(body)
             if ok:
-                return body, "pdf", f"{src}({pdf_url[:60]}): {msg}"
+                return body, "pdf", f"{src}({urllib.parse.urlsplit(pdf_url).hostname}): {msg}"
             notes.append(f"{src}:{msg}")
         else:
             notes.append(f"{src}:{err}")

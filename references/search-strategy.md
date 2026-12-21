@@ -36,7 +36,7 @@ python3 "<skill_dir>/scripts/search_papers.py" venues --query "<主题英文核�
      python3 "<skill_dir>/scripts/search_papers.py" import-cn "<课题目录>" --from "01_raw/exports/cnki_export.ris" "01_raw/exports/wanfang.csv" --append --out "01_raw/exports/candidates.csv"
      ```
    - **中文指南/共识参考文献反查（高性价比补漏）**：核心期刊过滤是控量手段而非全覆盖方案；反查 2~3 篇权威中文指南或专家共识的文末参考文献，专门捞回不在核心目录但被权威共识正式引用的高价值中文文献；
-   - **国际库中文补充**：同时可用 `search_papers.py search --lang zh --sources epmc,openalex` 补充抓取已被 PubMed / Europe PMC / OpenAlex 收录的中文顶刊（如中华系列期刊等），与知网/万方导出自动去重融合。
+   - **国际库中文补充**：用 `search_papers.py search --lang zh --sources epmc,openalex` 补充国际数据库收录的中文文献，与知网/万方导出去重。`--lang zh` 筛选论文语种；优先用英文检索式匹配英文题名与摘要，降低中文分词噪声与漏检风险。
 
 ### Step 2.5：哨兵文献召回校验（防检索式盲区）
 多路召回合并成 `candidates.csv` 后、进入摘要分诊前，必须跑一次**哨兵检验**，核查 Step 1 锁定的已知必引/种子论文有没有被检索式捞回：

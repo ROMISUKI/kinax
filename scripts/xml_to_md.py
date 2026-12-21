@@ -10,10 +10,205 @@ and figure captions.
 from __future__ import annotations
 
 import argparse
+import os
 import re
+import ssl
 import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from typing import Any
+
+USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) ResearchSynthesisBot/1.1"
+
+
+def load_secret(name: str) -> str:
+    val = os.environ.get(name, "").strip()
+    if val:
+        return val
+    if sys.platform == "win32":
+        try:
+            import winreg
+
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Environment") as key:
+                reg_val, _ = winreg.QueryValueEx(key, name)
+                if isinstance(reg_val, str) and reg_val.strip():
+                    return reg_val.strip()
+        except OSError:
+            pass
+    env_file = Path.home() / ".config" / "research-keys.env"
+    if env_file.exists():
+        for raw_line in env_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            if k.strip() == name:
+                cleaned = v.strip().strip('"').strip("'")
+                if cleaned:
+                    return cleaned
+    return ""
+
+
+def _http_get_bytes(url: str, headers: dict[str, str] | None = None, timeout: int = 25) -> tuple[bytes | None, str]:
+    hdrs = {"User-Agent": USER_AGENT}
+    ctx = ssl.create_default_context()
+    req = urllib.request.Request(url, headers=hdrs, method="GET")
+    for name, value in (headers or {}).items():
+        req.add_unredirected_header(name, value)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+            data = resp.read()
+            ct = (resp.headers.get("Content-Type") or "").lower()
+            return data, ct
+    except Exception:
+        return None, ""
+
+
+def _is_image_bytes(data: bytes) -> str:
+    """Return canonical extension if bytes look like a real raster image, else ''."""
+    if not data or len(data) < 64:
+        return ""
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return ".png"
+    if data[:2] == b"\xff\xd8":
+        return ".jpg"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return ".gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    if data[:4] in (b"II*\x00", b"MM\x00*"):
+        return ".tif"
+    return ""
+
+
+class FigureFetcher:
+    """Download original high-res figures for PMC JATS, Springer Nature OA JATS, and Elsevier XML."""
+
+    def __init__(self, out_dir: Path, stem: str, *, enabled: bool = False) -> None:
+        self.out_dir = out_dir
+        self.stem = stem
+        self.enabled = enabled
+        self.img_dir = out_dir / "images" / stem
+        self.seq = 0
+        self.downloaded = 0
+        self.skipped = 0
+        self.failed = 0
+        self._pmc_blobs: dict[str, str] | None = None
+        self._elsevier_key: str | None = None
+
+    def _ensure_pmc_blobs(self, pmcid: str) -> dict[str, str]:
+        if self._pmc_blobs is not None:
+            return self._pmc_blobs
+        self._pmc_blobs = {}
+        if not pmcid:
+            return self._pmc_blobs
+        pmc_norm = pmcid.upper() if pmcid.upper().startswith("PMC") else f"PMC{pmcid}"
+        raw, _ = _http_get_bytes(f"https://pmc.ncbi.nlm.nih.gov/articles/{pmc_norm}/", timeout=25)
+        if not raw:
+            return self._pmc_blobs
+        txt = raw.decode("utf-8", errors="replace")
+        urls = set(re.findall(r'https://cdn\.ncbi\.nlm\.nih\.gov/pmc/blobs/[^\s"\'<>]+', txt))
+        for u in urls:
+            fname = urllib.parse.unquote(u.rsplit("/", 1)[-1])
+            low = fname.lower()
+            self._pmc_blobs[low] = u
+            stem_k = Path(low).stem
+            # Prefer jpg/png over gif thumbnail when indexing by stem
+            if stem_k not in self._pmc_blobs or (self._pmc_blobs[stem_k].lower().endswith(".gif") and not low.endswith(".gif")):
+                self._pmc_blobs[stem_k] = u
+        return self._pmc_blobs
+
+    def _save_or_reuse(self, url: str, headers: dict[str, str] | None = None, preferred_ext: str = ".jpg") -> str:
+        self.seq += 1
+        base_name = f"fig_{self.seq:02d}"
+        # Check if already downloaded under any image extension
+        for ext in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".tif"):
+            existing = self.img_dir / f"{base_name}{ext}"
+            if existing.exists() and existing.stat().st_size >= 64:
+                self.skipped += 1
+                return f"images/{self.stem}/{existing.name}"
+
+        data, _ = _http_get_bytes(url, headers=headers, timeout=30)
+        ext = _is_image_bytes(data) if data else ""
+        if not ext:
+            self.failed += 1
+            return ""
+        self.img_dir.mkdir(parents=True, exist_ok=True)
+        dest = self.img_dir / f"{base_name}{ext or preferred_ext}"
+        dest.write_bytes(data)
+        self.downloaded += 1
+        time.sleep(0.15)
+        return f"images/{self.stem}/{dest.name}"
+
+    def fetch_jats_fig(self, fig_elem: ET.Element, *, pmcid: str, doi: str) -> str:
+        if not self.enabled:
+            return ""
+        hrefs: list[str] = []
+        for ch in fig_elem.iter():
+            if local_name(ch.tag) == "graphic":
+                href = next((v.strip() for k, v in ch.attrib.items() if k.endswith("href") and v.strip()), "")
+                if href:
+                    hrefs.append(href)
+        if not hrefs:
+            return ""
+        # Prefer high-res jpg/png over gif thumbnail
+        hrefs.sort(key=lambda h: (1 if h.lower().endswith(".gif") else 0))
+        href = hrefs[0]
+
+        # Route 1: Springer Nature / BMC OA MediaObjects static high-res CDN
+        if "mediaobjects/" in href.lower() and doi:
+            enc_doi = urllib.parse.quote(doi, safe="")
+            rel_href = href.lstrip("/")
+            url = f"https://media.springernature.com/full/springer-static/image/art%3A{enc_doi}/{rel_href}"
+            rel = self._save_or_reuse(url, preferred_ext=Path(href).suffix.lower() or ".png")
+            if rel:
+                return rel
+
+        # Route 2: PMC CDN blobs resolved from article page
+        if pmcid:
+            blobs = self._ensure_pmc_blobs(pmcid)
+            fname = Path(href).name.lower()
+            stem_k = Path(fname).stem
+            cand_url = blobs.get(fname) or blobs.get(stem_k)
+            if cand_url:
+                return self._save_or_reuse(cand_url, preferred_ext=Path(cand_url).suffix.lower() or ".jpg")
+            self.failed += 1
+            return ""
+
+        self.failed += 1
+        return ""
+
+    def fetch_elsevier_fig(self, fig_elem: ET.Element, obj_map: dict[str, str]) -> str:
+        if not self.enabled or not obj_map:
+            return ""
+        locator = ""
+        for ch in fig_elem.iter():
+            if local_name(ch.tag) == "link":
+                loc = (ch.attrib.get("locator") or "").strip()
+                if loc:
+                    locator = loc
+                    break
+        if not locator:
+            return ""
+        url = obj_map.get(locator.lower())
+        if not url:
+            return ""
+        if self._elsevier_key is None:
+            self._elsevier_key = load_secret("ELSEVIER_API_KEY")
+        if not self._elsevier_key:
+            self.failed += 1
+            return ""
+        # Strip ?httpAccept=... query so Accept header works cleanly
+        clean_url = url.split("?", 1)[0]
+        return self._save_or_reuse(
+            clean_url,
+            headers={"X-ELS-APIKey": self._elsevier_key, "Accept": "image/jpeg, image/png, */*"},
+            preferred_ext=".jpg",
+        )
 
 
 def local_name(tag: str) -> str:
@@ -97,7 +292,7 @@ def render_table_md(table_elem: ET.Element, caption: str = "") -> list[str]:
     return out
 
 
-def convert_jats(root: ET.Element) -> str:
+def convert_jats(root: ET.Element, fetcher: FigureFetcher | None = None) -> str:
     lines: list[str] = []
 
     # Metadata
@@ -106,6 +301,7 @@ def convert_jats(root: ET.Element) -> str:
     year = ""
     doi = ""
     pmid = ""
+    pmcid = ""
     authors: list[str] = []
 
     for elem in root.iter():
@@ -120,6 +316,8 @@ def convert_jats(root: ET.Element) -> str:
                 doi = clean_ws(elem.text or "")
             elif id_type == "pmid" and not pmid:
                 pmid = clean_ws(elem.text or "")
+            elif id_type in {"pmc", "pmcid"} and not pmcid:
+                pmcid = clean_ws(elem.text or "")
         elif lname == "pub-date" and not year:
             for ch in elem:
                 if local_name(ch.tag) == "year" and ch.text:
@@ -203,6 +401,11 @@ def convert_jats(root: ET.Element) -> str:
                         lines.extend(render_table_md(sub, cap))
                     elif scl == "fig":
                         cap = clean_ws(" ".join("".join(x.itertext()) for x in sub if local_name(x.tag) in {"label", "caption"}))
+                        rel_img = fetcher.fetch_jats_fig(sub, pmcid=pmcid, doi=doi) if fetcher else ""
+                        if rel_img:
+                            alt = cap[:80] if cap else Path(rel_img).stem
+                            lines.append(f"![{alt}]({rel_img})")
+                            lines.append("")
                         if cap:
                             lines.append(f"> **[Figure]** {cap}")
                             lines.append("")
@@ -213,6 +416,11 @@ def convert_jats(root: ET.Element) -> str:
                 lines.extend(render_table_md(ch, cap))
             elif cl == "fig":
                 cap = clean_ws(" ".join("".join(x.itertext()) for x in ch if local_name(x.tag) in {"label", "caption"}))
+                rel_img = fetcher.fetch_jats_fig(ch, pmcid=pmcid, doi=doi) if fetcher else ""
+                if rel_img:
+                    alt = cap[:80] if cap else Path(rel_img).stem
+                    lines.append(f"![{alt}]({rel_img})")
+                    lines.append("")
                 if cap:
                     lines.append(f"> **[Figure]** {cap}")
                     lines.append("")
@@ -235,8 +443,45 @@ def convert_jats(root: ET.Element) -> str:
     return "\n".join(lines).strip() + "\n"
 
 
-def convert_elsevier(root: ET.Element) -> str:
+def _build_elsevier_object_map(root: ET.Element) -> dict[str, str]:
+    """Map Elsevier figure locator (e.g. 'gr1') -> best available Object API URL (preferring _lrg.jpg)."""
+    best: dict[str, tuple[int, str]] = {}
+    for elem in root.iter():
+        if local_name(elem.tag) != "object" or not elem.text:
+            continue
+        url = elem.text.strip()
+        # Never send the API key to an arbitrary host named in the source XML.
+        if not url.startswith("https://api.elsevier.com/content/object/"):
+            continue
+        ref = (elem.attrib.get("ref") or "").strip().lower()
+        otype = (elem.attrib.get("type") or "").strip().upper()
+        mime = (elem.attrib.get("mimetype") or "").strip().lower()
+        if mime and not mime.startswith("image/"):
+            continue
+        if not ref:
+            m = re.search(r"-([a-z]+\d+)(?:_lrg|_sml)?\.(?:jpg|jpeg|png|gif)", url, re.IGNORECASE)
+            if m:
+                ref = m.group(1).lower()
+        if not ref:
+            continue
+        low_u = url.split("?", 1)[0].lower()
+        score = 0
+        if "_lrg." in low_u or otype == "IMAGE-HIGH-RES":
+            score = 3
+        elif otype == "IMAGE-DOWNSAMPLED" or (low_u.endswith((".jpg", ".jpeg", ".png")) and "_sml." not in low_u):
+            score = 2
+        elif low_u.endswith(".gif") or otype == "IMAGE-THUMBNAIL" or "_sml." in low_u:
+            score = 1
+        if score == 0:
+            continue
+        if ref not in best or score > best[ref][0]:
+            best[ref] = (score, url)
+    return {k: v[1] for k, v in best.items()}
+
+
+def convert_elsevier(root: ET.Element, fetcher: FigureFetcher | None = None) -> str:
     lines: list[str] = []
+    obj_map = _build_elsevier_object_map(root) if (fetcher and fetcher.enabled) else {}
     title = ""
     journal = ""
     year = ""
@@ -319,6 +564,11 @@ def convert_elsevier(root: ET.Element) -> str:
                 lines.extend(render_table_md(ch, cap))
             elif cl == "figure":
                 cap = clean_ws(" ".join("".join(x.itertext()) for x in ch if local_name(x.tag) in {"label", "caption"}))
+                rel_img = fetcher.fetch_elsevier_fig(ch, obj_map) if fetcher else ""
+                if rel_img:
+                    alt = cap[:80] if cap else Path(rel_img).stem
+                    lines.append(f"![{alt}]({rel_img})")
+                    lines.append("")
                 if cap:
                     lines.append(f"> **[Figure]** {cap}")
                     lines.append("")
@@ -346,6 +596,11 @@ def convert_elsevier(root: ET.Element) -> str:
                     lines.extend(render_table_md(ch, cap))
                 elif cl == "figure":
                     cap = clean_ws(" ".join("".join(x.itertext()) for x in ch if local_name(x.tag) in {"label", "caption"}))
+                    rel_img = fetcher.fetch_elsevier_fig(ch, obj_map) if fetcher else ""
+                    if rel_img:
+                        alt = cap[:80] if cap else Path(rel_img).stem
+                        lines.append(f"![{alt}]({rel_img})")
+                        lines.append("")
                     if cap:
                         lines.append(f"> **[Figure]** {cap}")
                         lines.append("")
@@ -366,33 +621,49 @@ def convert_elsevier(root: ET.Element) -> str:
     return "\n".join(lines).strip() + "\n"
 
 
-def convert_xml_file(xml_path: Path) -> str:
+def convert_xml_file(xml_path: Path, *, fetcher: FigureFetcher | None = None) -> str:
     raw = xml_path.read_bytes()
     root = ET.fromstring(raw)
     root_name = local_name(root.tag)
     if root_name == "full-text-retrieval-response" or any(
         local_name(e.tag) == "sections" and "elsevier" in e.tag.lower() for e in root.iter()
     ):
-        return convert_elsevier(root)
-    return convert_jats(root)
+        return convert_elsevier(root, fetcher=fetcher)
+    return convert_jats(root, fetcher=fetcher)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="将 JATS XML / Elsevier XML 无损转换为干净的 Markdown")
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(line_buffering=True)
+        except Exception:
+            pass
+    parser = argparse.ArgumentParser(description="将 JATS XML / Elsevier XML 无损转换为干净的 Markdown（可选拉取出版商高清原图）")
     parser.add_argument("--file", help="单个 XML 文件路径")
     parser.add_argument("--output", help="单个输出 MD 文件路径（配合 --file）")
     parser.add_argument("--in-dir", help="批量输入 XML 目录")
     parser.add_argument("--out-dir", help="批量输出 MD 目录（如 02_clean_md）")
     parser.add_argument("--overwrite", action="store_true", help="覆盖已存在的输出 MD")
+    parser.add_argument(
+        "--fetch-figures",
+        action="store_true",
+        help="自动顺着 XML <graphic>/<ce:figure> 标签下载 PMC / Springer Nature OA / Elsevier 高清原图至 <out-dir>/images/<stem>/ 并写入 MD 链接",
+    )
     args = parser.parse_args()
 
     if args.file:
         src = Path(args.file).resolve()
         dst = Path(args.output).resolve() if args.output else src.with_suffix(".md")
-        md = convert_xml_file(src)
+        fetcher = FigureFetcher(dst.parent, dst.stem, enabled=True) if args.fetch_figures else None
+        md = convert_xml_file(src, fetcher=fetcher)
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_text(md, encoding="utf-8")
-        print(f"[ok] {src.name} -> {dst.name} ({len(md)} chars)")
+        fig_msg = (
+            f" | 原图: 新下 {fetcher.downloaded}, 复用 {fetcher.skipped}, 失败 {fetcher.failed}"
+            if fetcher
+            else ""
+        )
+        print(f"[ok] {src.name} -> {dst.name} ({len(md)} chars){fig_msg}")
         return 0
 
     if not args.in_dir or not args.out_dir:
@@ -407,23 +678,35 @@ def main() -> int:
     ok_count = 0
     skip_count = 0
     fail_count = 0
+    fig_dl = 0
+    fig_skip = 0
+    fig_fail = 0
     for xf in xml_files:
         dst = out_dir / f"{xf.stem}.md"
         if dst.exists() and not args.overwrite:
             skip_count += 1
             continue
         try:
-            md = convert_xml_file(xf)
+            fetcher = FigureFetcher(out_dir, xf.stem, enabled=True) if args.fetch_figures else None
+            md = convert_xml_file(xf, fetcher=fetcher)
             if len(md) < 300:
                 print(f"[warn] {xf.name}: 输出过短 ({len(md)} chars)，可能仅含摘要")
             dst.write_text(md, encoding="utf-8")
             ok_count += 1
+            if fetcher:
+                fig_dl += fetcher.downloaded
+                fig_skip += fetcher.skipped
+                fig_fail += fetcher.failed
+                print(
+                    f"[ok] {xf.name} -> {dst.name} | 原图: 新下 {fetcher.downloaded}, 复用 {fetcher.skipped}, 失败 {fetcher.failed}"
+                )
         except Exception as e:
             fail_count += 1
             print(f"[fail] {xf.name}: {e}", file=sys.stderr)
 
-    print(f"完成：转换 {ok_count}，跳过 {skip_count}，失败 {fail_count}（输出目录：{out_dir}）")
-    return 0
+    extra = f" | 原图合计: 新下 {fig_dl}, 复用 {fig_skip}, 失败 {fig_fail}" if args.fetch_figures else ""
+    print(f"完成：转换 {ok_count}，跳过 {skip_count}，失败 {fail_count}{extra}（输出目录：{out_dir}）")
+    return 1 if fail_count else 0
 
 
 if __name__ == "__main__":

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Render draft traceability anchors ([P01-p3-s2]) into formal citations & references.
+"""Render draft traceability anchors ([P001-p3-s2]) into formal citations & references.
 
 Features:
 - Blocks rendering if unresolved [MATERIAL GAP...] markers remain (unless --allow-gap).
-- Validates every cited Pxx exists in meta.json (exits non-zero on dangling citations).
+- Validates every cited Pxxx exists in meta.json (exits non-zero on dangling citations).
 - Merges adjacent or semicolon-separated anchors into clean clusters:
   - numeric style: [1, 2] + numbered reference list
   - apa style: (Author1, 2024; Author2, 2025) + alphabetical reference list
@@ -27,7 +27,7 @@ from pathlib import Path
 GAP_RE = re.compile(r"\[MATERIAL\s+GAP[^\]]*\]", re.IGNORECASE)
 SINGLE_ID_RE = re.compile(r"P(\d+)(?:-p\d+)?(?:-s\d+)?", re.IGNORECASE)
 # Matches one or more consecutive bracketed anchor groups, e.g.:
-# [P01-p3-s2], [P01-p3][P02-p5], [P01-p3; P02-p5]
+# [P001-p3-s2], [P001-s4][P002-s5], [P001-s4; P002-s5]
 CLUSTER_RE = re.compile(
     r"(?:\[\s*P\d+(?:-p\d+)?(?:-s\d+)?(?:\s*[;,]\s*P\d+(?:-p\d+)?(?:-s\d+)?)*\s*\])+",
     re.IGNORECASE,
@@ -105,7 +105,7 @@ def _http_get_json(url: str, ua: str, timeout: int = 20) -> tuple[int, dict | No
             if attempt < 2:
                 time.sleep(1.2 * (attempt + 1))
                 continue
-            return 0, None, str(e)
+            return 0, None, type(e).__name__
     return 0, None, "retry_exhausted"
 
 
@@ -187,7 +187,7 @@ def verify_cited_dois(cited_order: list[str], papers: dict[str, dict]) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="将草稿中的 [Pxx-pY-sZ] 锚点渲染为正式引用与参考文献表")
+    parser = argparse.ArgumentParser(description="将草稿中的 [Pxxx-pY-sZ] 锚点渲染为正式引用与参考文献表")
     parser.add_argument("topic_dir", help="课题目录路径")
     parser.add_argument("--input", required=True, help="输入草稿路径（相对课题目录或绝对路径）")
     parser.add_argument("--output", required=True, help="输出终稿路径（相对课题目录或绝对路径）")
