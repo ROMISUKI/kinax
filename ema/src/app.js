@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const icons={
+  grid:'M3 4h18v16H3zM3 10h18M3 15h18M10 4v16M16 4v16',
   panel:'M3 4h18v16H3z M9 4v16',book:'M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14',
   folder:'M3 8V5h7l2 2h9v3M3 8v11h16l3-9H6l-3 9',refresh:'M20 10a8 8 0 1 0-2 8M20 4v6h-6',
   help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 5 2c-1 1-2 1-2 3m0 3v.1',
@@ -67,10 +68,11 @@ function jobDialog(job,title='批注已保存',description='把下面的指令�
   dialog(title,[el('p','',description),el('pre','',job.command),box('hint','任务文件仅供交接。EMA 不直接调用模型。')],
     [btn('稍后处理',closeDialog),btn('复制指令',async()=>{await copy(job.command);closeDialog();},'primary','copy')]);
 }
-$('about').onclick=()=>dialog('关于 EMA · 绘马 2.0.0',[
+$('about').onclick=()=>dialog('关于 EMA · 绘马 2.1.0',[
   el('p','',el('strong','','Manuscript Review Desk'),'　制作 / 署名：段小段'),
   el('p','','KINAX 的本地论文审阅台。批注由你写，建议由你取舍。可独立使用，无需配置模型。'),
   el('p','','点击引文，查看对应原文段落。若有多个候选，先核对句子和文献。可手填译文，也可把缺译段落打包交给 Agent。'),
+  el('p','','划选数值后点「数据对照」，或直接打开「全稿核对」。矩阵和逐条共用同一份清单。判断保留在本次会话，可复制记录。核对不会改稿。'),
   el('p','','划选正文，点「写批注」或按 Ctrl+Enter。可指定参考材料、标记审稿意见编号。先看差异再逐处取舍，接受后仅写入当前稿件。'),
   el('p','','只将所选上下文放入任务包。若要限制外部 Agent 访问，把它的工作目录或文件权限限定在该任务目录。'),
   el('p','','Markdown 终稿、合稿和 TeX 是独立文件。若后续会重新渲染，请优先修改上游稿件。TeX 请选择可信的主文件编译，预览使用 XeLaTeX 两遍，关闭 shell-escape。'),
@@ -85,6 +87,7 @@ sidebar();narrow.onchange=sidebar;
 $('rail').onclick=()=>main.classList.toggle('closed');
 function dismissNav(){if(narrow.matches)main.classList.add('closed');}
 function reset() {
+  Audit.reset();
   epoch++;panelVersion++;composing=false;
   for(const k of ['documents','toc','actions','article','panel','summary','position','docCount','tocCount','filename','percent']) $(k).replaceChildren();
   $('compile').hidden=$('annotate').hidden=$('changed').hidden=$('findBar').hidden=true;
@@ -140,6 +143,7 @@ async function enter(topic,file,scroll,index) {
   await openDoc(p.files.includes(file)?file:p.files[0],scroll,index);
 }
 async function openDoc(file,scroll=0,index=0) {
+  Audit.reset();
   const now=++epoch;panelVersion++;composing=false;
   state.file=file;state.picked=null;$('annotate').hidden=$('changed').hidden=true;
   const data=await call('load');
@@ -150,6 +154,7 @@ async function openDoc(file,scroll=0,index=0) {
   if(file==='07_final/final.md')p.final=data.text;
   state.hits=Core.trace(state.doc,p);
   state.sections=Core.outline(state.doc);
+  $('compareAll').disabled=$('compare').disabled=false;
   state.index=Math.max(0,Math.min(index,state.hits.length-1));
   for(const b of $('documents').querySelectorAll('button'))b.classList.toggle('active',b.dataset.file===file);
   const group=$('documents').querySelector('details');
@@ -309,6 +314,7 @@ function mode(value) {
   state.raw=value;$('read').classList.toggle('on',!value);$('raw').classList.toggle('on',value);
   render();if(y>4 && offset)jump(+offset);else paper.scrollTop=0;
   if(state.picked)selectHighlight(state.picked);
+  if(state.tab==='compare')Audit.mark();
   progress();
 }
 $('read').onclick=()=>mode(false);$('raw').onclick=()=>mode(true);
@@ -356,19 +362,23 @@ function capture(show=true) {
   if(show) {
     state.picked=picked;
     const rect=r.getBoundingClientRect(), b=$('annotate');
-    b.hidden=false;b.style.left=Math.max(6,Math.min(innerWidth-120,(rect.right+rect.left)/2-46))+'px';
+    const compare=$('comparePick');
+    compare.hidden=!/\d/.test(picked.quote);
+    b.hidden=false;b.style.left=Math.max(6,Math.min(innerWidth-(compare.hidden?120:234),(rect.right+rect.left)/2-(compare.hidden?46:104)))+'px';
     b.style.top=Math.max(10,rect.top>58?rect.top-48:Math.min(innerHeight-50,rect.bottom+5))+'px';
+    compare.style.left=b.offsetLeft+b.offsetWidth+5+'px';compare.style.top=b.style.top;
   }
   return picked;
 }
 article.onpointerup=()=>requestAnimationFrame(()=>capture());
 article.onkeyup=e=>{if(e.shiftKey)capture();};
-document.addEventListener('pointerdown',e=>{if(!$('annotate').contains(e.target))$('annotate').hidden=true;});
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#annotate,#comparePick'))$('annotate').hidden=true;});
 $('annotate').onmousedown=e=>e.preventDefault();
 $('annotate').onclick=()=>{if(state.picked && canLeave())compose(state.picked);};
 document.addEventListener('keydown',e=>{
   if($('dialog').open)return;
   if(e.key==='F5'){e.preventDefault();workspace('scan',true);}
+  if(!$('audit').hidden){if(e.key==='Escape')Audit.back();return;}
   if(e.ctrlKey && e.key.toLowerCase()==='f'){e.preventDefault();$('search').click();}
   if(e.key==='Escape'){$('closeFind').click();$('annotate').hidden=true;}
   if(e.ctrlKey && e.key==='Enter' && !/INPUT|TEXTAREA/.test(e.target.tagName)){
@@ -382,6 +392,8 @@ function selectHighlight(picked) {
 }
 function tab(name) {
   panelVersion++;state.tab=name;composing=false;state.picked=null;
+  $('compare').classList.toggle('active',name==='compare');
+  if(name!=='compare')Audit.hide();
   $('evidence').classList.toggle('active',name==='evidence');$('comments').classList.toggle('active',name==='comments');
   $('annotate').hidden=true;panel.replaceChildren();panel.scrollTop=0;$('actions').replaceChildren();
   article.querySelector('.inlineDiff')?.remove();paint('selection',[]);
@@ -699,11 +711,12 @@ async function refreshNotes(id) {
   if(!$('changed').hidden){listNotes();return;}
   if(id)detail(state.rows.find(n=>n.id===id));else listNotes();
 }
-$('reload').onclick=()=>state.tab==='comments'?refreshNotes():showEvidence(state.index,selectedKey);
+$('reload').onclick=()=>state.tab==='compare'?Audit.refresh():state.tab==='comments'?refreshNotes():showEvidence(state.index,selectedKey);
 window.addEventListener('focus',async()=>{
   if(!state.file || $('dialog').open || composing)return;
   const old=state.rows,version=panelVersion;
   if(!await syncNotes() || version!==panelVersion || composing)return;
+  if(state.tab==='compare'){await Audit.refresh();return;}
   if(state.tab==='evidence' && !state.picked){const y=panel.scrollTop;await showEvidence(state.index,selectedKey);panel.scrollTop=y;}
   else if(state.rows.some(n=>n.reply!=null && n.reply!==old.find(o=>o.id===n.id)?.reply)) {
     listNotes();toast('已收到新提案，请审阅');
@@ -718,4 +731,3 @@ $('compile').onclick=async()=>{
       btn('关闭',closeDialog),btn('打开 PDF',async()=>{await call('pdf');closeDialog();},'primary','file')]);
   } finally {button.disabled=false;button.lastChild.textContent='编译预览';}
 };
-workspace();

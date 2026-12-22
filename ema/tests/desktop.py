@@ -106,7 +106,7 @@ def fixture(folder):
     return project,target
 
 
-def pick(page,quote,occurrence=0):
+def pick(page,quote,occurrence=0,action='#annotate'):
     page.evaluate('''([q,k])=>{
       const nodes=[], w=document.createTreeWalker(document.getElementById('article'), NodeFilter.SHOW_TEXT);
       while(w.nextNode()) nodes.push(w.currentNode);
@@ -119,8 +119,9 @@ def pick(page,quote,occurrence=0):
       const s=getSelection();s.removeAllRanges();s.addRange(range);
       document.getElementById("article").dispatchEvent(new PointerEvent("pointerup",{bubbles:true}));
     }''',[quote,occurrence])
-    page.locator('#annotate').click()
-    assert page.locator('.quote').inner_text()==quote
+    page.locator(action).click()
+    if action=='#annotate':
+        assert page.locator('.quote').inner_text()==quote
 
 
 def check_review(folder,profile):
@@ -175,7 +176,7 @@ def check_review(folder,profile):
         source.write_bytes(raw)
         p.locator('#about').click()
         assert '段小段' in p.locator('dialog').inner_text()
-        assert 'EMA · 绘马' in p.title() and 'EMA · 绘马 2.0.0' in p.locator('dialog').inner_text()
+        assert 'EMA · 绘马' in p.title() and 'EMA · 绘马 2.1.0' in p.locator('dialog').inner_text()
         assert p.locator('.brand').inner_text() == 'EMA · 绘马'
         click('第三方许可')
         p.get_by_text('Microsoft WebView2',exact=True).wait_for()
@@ -285,6 +286,134 @@ def check_review(folder,profile):
         print('PASS persistence across Windows processes')
 
 
+def check_consistency(folder,profile):
+    project,final=fixture(folder)
+    draft=project/'06_draft/merged.md'
+    raw=('# 数据测试\n\n## 摘要\n甲组第8周退课率为18.0%[P042-p1-s2]。\n'
+         '## 结果\n甲组第8周退课率为20.0%[P042-p1-s2]。\n'
+         '表 2 第8周退课率\n| 组别 | 退课率 |\n| --- | --- |\n'
+         '| 甲组 | 24/120（25.0%）[P042-p1-s2] |\n注：按人数计算。\n\n'
+         '学习时长为 30 min。学习时长为 0.5 h。\n另一个检验 P = 1.2。🚲未勾选的材料。\n')
+    draft.write_text(raw,encoding='utf-8')
+    old=raw.replace('[P042-p1-s2]','[1]').replace('\n','\r\n').replace('结果\r\n','结果\n').encode('utf-8-sig')
+    final.write_bytes(old)
+    source=project/'02_clean_md/P042_reading.md'
+    with launch(folder,profile) as p:
+        def click(name):
+            p.get_by_role('button',name=name,exact=True).last.click()
+        p.locator('#panel .source').wait_for()
+        click('手动填写')
+        p.get_by_label('中文译文').fill('受试者为成年人。')
+        click('保存译文')
+        p.get_by_text('受试者为成年人。',exact=True).wait_for()
+        pick(p,'25.0%',action='#comparePick')
+        p.locator('#panel .auditSource .text').wait_for()
+        assert '算术冲突' in p.locator('.auditReason').inner_text()
+        assert '20%' in p.locator('.auditReason').inner_text()
+        assert p.locator('.auditPositions button').count()==3
+        p.locator('#compareAll').click()
+        p.locator('.auditMatrix .chosen').wait_for()
+        assert p.locator('.auditMatrix .chosen').inner_text()=='24/120（25.0%）'
+        p.locator('.auditFilters button').filter(has_text='需核对').click()
+        click('展开译文')
+        click('记录判断')
+        p.get_by_label('作者判断').select_option('需更正')
+        p.get_by_label('依据或待补材料').fill('核对原始计数后决定。')
+        click('保存判断')
+        click('复核材料')
+        p.locator('.materials input').first.check()
+        p.locator('.materials input').nth(2).check()
+        click('预览任务')
+        payload=json.loads(p.locator('dialog pre').inner_text())
+        assert len(payload['evidence'])==2 and '20.0%' not in str(payload)
+        assert '未勾选' not in str(payload) and 'adults' not in str(payload)
+        assert set(payload)=={'issue','kind','question','evidence'}
+        assert not list((project/'.yanjian/jobs').glob('check-*/request.json'))
+        click('生成只读任务')
+        p.get_by_text('只读复核任务已生成',exact=True).wait_for()
+        request,=(project/'.yanjian/jobs').glob('check-*/request.json')
+        assert json.loads(request.read_text('utf-8'))==payload
+        click('稍后处理')
+        p.screenshot(path=TEMP/'matrix.png')
+        click('逐条')
+        assert '25.0%' in p.locator('.auditPositions .chosen').inner_text()
+        assert '需更正' in p.locator('.auditNotes').inner_text()
+        assert '需核对' in p.locator('.auditFilters .on').inner_text()
+        p.get_by_text('受试者为成年人。',exact=True).wait_for()
+        click('复核材料 · 2')
+        assert p.locator('.materials input:checked').count()==2
+        click('返回')
+        res=request.with_name('assessment.json')
+        answer={'issue':payload['issue'],'evidence':['E1','E2'],'explanation':'仅供人工判断。','gaps':'缺原始记录。'}
+        for bad,why in [({'path':'final.md'},'字段不符'),({'issue':'unknown'},'编号不匹配'),({'evidence':['E3']},'未授权')]:
+            res.write_text(json.dumps({**answer,**bad}),encoding='utf-8')
+            click('读取复核')
+            p.locator('dialog[open]').wait_for()
+            assert why in p.locator('dialog').inner_text()
+            click('知道了')
+        res.write_text(json.dumps(answer),encoding='utf-8')
+        click('读取复核')
+        p.get_by_text('仅供人工判断。',exact=True).wait_for()
+        p.screenshot(path=TEMP/'single.png')
+        click('下一项')
+        assert 'P 值' in p.locator('.auditBottom').inner_text()
+        assert not p.locator('.auditNotes').inner_text().strip()
+        click('下一项')
+        assert '25.0%' in p.locator('.auditPositions .chosen').inner_text()
+        click('返回正文')
+        assert '需更正' in p.locator('#panel .auditNotes').inner_text()
+        assert p.evaluate("String([...CSS.highlights.get('metric')][0])")=='24/120（25.0%）'
+        p.screenshot(path=TEMP/'side.png')
+        pick(p,'30 min',action='#comparePick')
+        p.locator('#compareAll').click()
+        p.locator('#audit .auditFilters').wait_for()
+        assert '全部' in p.locator('.auditFilters .on').inner_text()
+        assert '数值相容' in p.locator('.auditReason').inner_text()
+        click('调整分组')
+        click('确认分组')
+        assert p.locator('.auditPositions button').count()==1
+        click('调整分组')
+        opt=p.locator('dialog option').filter(has_text='0.5 h').first
+        p.get_by_label('目标指标').select_option(opt.get_attribute('value'))
+        click('确认分组')
+        assert p.locator('.auditPositions button').count()==2
+        click('矩阵')
+        p.get_by_label('筛选核对项').fill('P042')
+        p.get_by_label('筛选核对项').press('Enter')
+        assert p.locator('.auditMatrix tbody tr').count()==1
+        click('逐条')
+        assert p.get_by_label('筛选核对项').input_value()=='p042'
+        click('清除')
+        click('矩阵')
+        p.locator('.auditMatrix button').filter(has_text='25.0%').click()
+        source.write_bytes(source.read_bytes().replace(b'80 adults',b'85 adults'))
+        click('逐条')
+        p.get_by_text('The study included 85 adults.',exact=True).wait_for()
+        assert not p.locator('.auditNotes').inner_text().strip()
+        assert old==final.read_bytes()
+        final.write_bytes(old+b'\r\nextra')
+        click('记录判断')
+        p.get_by_label('依据或待补材料').fill('必须拦截')
+        click('保存判断')
+        p.get_by_text('操作未完成',exact=True).wait_for()
+        assert '稿件已变动' in p.locator('dialog').inner_text()
+        click('知道了')
+        p.keyboard.press('F5')
+        p.locator('#panel .source').wait_for()
+        p.locator('#compareAll').click()
+        click('范围与复验')
+        assert '疑点仍在' in p.locator('dialog').inner_text()
+        click('返回')
+        assert final.read_bytes()==old+b'\r\nextra'
+        print('PASS real scan, navigation, both layouts, filtered progress, source invalidation, scoped assessment, no edits')
+    with launch(folder,profile) as p:
+        p.locator('#compareAll').click()
+        p.locator('.auditPage.single').wait_for()
+        assert '已记录 0 /' in p.locator('.auditInfo').inner_text()
+        assert not p.locator('.auditNotes').inner_text().strip()
+        print('PASS only layout restored in new process')
+
+
 def check_upgrade(folder,profile,legacy):
     project,final=fixture(folder)
     original=final.read_bytes()
@@ -316,6 +445,7 @@ if __name__=='__main__':
         check_workspace(Path(sys.argv[1]).resolve(),temp)
     else:
         check_review(temp/'workspace',temp)
+        check_consistency(temp/'audit',temp)
         if os.environ.get('EMA_V1_EXE'):
             upgrade=Path(tempfile.mkdtemp(prefix='yanjian-test-',dir=TEMP))
             check_upgrade(upgrade/'workspace',upgrade,Path(os.environ['EMA_V1_EXE']))

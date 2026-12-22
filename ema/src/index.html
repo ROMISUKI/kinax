@@ -6,7 +6,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <link rel="stylesheet" href="style.css">
   <script defer src="core.js"></script>
+  <script defer src="consistency.js"></script>
   <script defer src="app.js"></script>
+  <script defer src="consistency-view.js"></script>
 </head>
 <body>
   <header>
@@ -24,6 +26,7 @@
     <div class="split"></div>
     <label class="project"><span data-icon="book"></span><span id="topicName">本地课题</span><span data-icon="down"></span><select id="topics" aria-label="切换课题"></select></label>
     <span class="grow"></span>
+    <button id="compareAll" class="ghost" data-icon="grid" disabled>全稿核对</button>
     <button id="folder" data-icon="folder">打开目录</button>
     <button id="refresh" data-icon="refresh" title="刷新稿件、引文与批注 (F5)" aria-label="刷新稿件、引文与批注"></button>
     <button id="about" data-icon="help" title="使用说明与关于" aria-label="使用说明与关于"></button>
@@ -62,6 +65,7 @@
     <aside>
       <div class="tabs">
         <button class="active" id="evidence" data-icon="quote">原文对照</button>
+        <button id="compare" disabled>数据对照</button>
         <button id="comments" data-icon="note">批注 <b id="count">0</b></button>
         <span class="grow"></span>
         <button id="reload" data-icon="refresh" title="读取新建议和译文" aria-label="读取新建议和译文"></button>
@@ -70,7 +74,9 @@
       <div id="actions"></div>
     </aside>
   </main>
+  <section id="audit" aria-label="全稿核对" hidden></section>
   <button id="annotate" class="primary" data-icon="add" hidden>写批注</button>
+  <button id="comparePick" class="ghost" data-icon="grid" hidden>数据对照</button>
   <div id="toast" role="status" hidden></div>
   <dialog id="dialog"><div class="dialogHead"><strong id="dialogTitle"></strong><button id="close" data-icon="close" aria-label="关闭"></button></div><div id="dialogBody"></div><div id="dialogActions"></div></dialog>
 </body>

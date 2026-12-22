@@ -55,6 +55,8 @@
 
 点引文看原文，划选文字写批注，把任务交给自己的 Agent。收到建议后，逐处勾选差异、预览和撤销。**允许参考整章，也可以只允许改动一句话。**
 
+写作时，划选一个数值就能在侧栏查看同一指标的其他写法。投稿前打开[全稿核对](ema/README.md#全文数据对照)，用矩阵横看摘要、正文与表格，或逐条对读原句和出处。切换布局时，当前位置、勾选的材料与判断都跟着走。
+
 EMA 本身不调用模型。可直接打开 Markdown 或 TeX，在本机阅读和批注。完整的引文回源需要课题中的合稿和带锚点原文。
 
 [下载 Windows 版](https://github.com/ROMISUKI/kinax/releases/latest/download/EMA.exe) · [阅读与批注指南](ema/README.md) · [任务交接规则](skills/kinax/references/ema.md)

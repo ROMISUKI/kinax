@@ -41,6 +41,8 @@ internal sealed class Desk : Form
                 web.WebResourceRequested += (s,e) => {
                     string url = e.Request.Uri;
                     string file = url == Origin ? "index.html" : url == Origin+"core.js" ? "core.js" :
+                        url == Origin+"consistency.js" ? "consistency.js" :
+                        url == Origin+"consistency-view.js" ? "consistency-view.js" :
                         url == Origin+"app.js" ? "app.js" : url == Origin+"style.css" ? "style.css" : null;
                     if (file == null || e.Request.Method != "GET")
                         e.Response = env.CreateWebResourceResponse(new MemoryStream(), 403, "Offline", "Content-Type: text/plain");

@@ -60,7 +60,7 @@ def build():
                 if rel.startswith("lib/"):
                     args.append(f"/reference:{file}")
         resources["notices"] = "\n\n".join(notices).encode()
-        for name in ["index.html", "core.js", "app.js", "style.css"]:
+        for name in ["index.html", "core.js", "consistency.js", "app.js", "consistency-view.js", "style.css"]:
             if name.endswith(".js"):
                 subprocess.run(["node", "--check", SRC / name], check=True)
             resources[name] = (SRC / name).read_bytes()

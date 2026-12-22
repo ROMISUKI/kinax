@@ -157,6 +157,9 @@ internal sealed partial class Workspace
         Need(root!=null && Plain(root) && r.topic==new DirectoryInfo(root).Name, "课题已切换，请重新打开稿件。");
         switch (r.op)
         {
+            case "auditVersion":
+            case "auditSend":
+            case "auditReply": return ConsistencyReview(r);
             case "source": return Source(r.pid);
             case "translate": return TranslationTask(r);
             case "saveZh":

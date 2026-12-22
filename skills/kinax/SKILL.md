@@ -1,18 +1,18 @@
 ---
 name: kinax
 description: >-
-  KINAX 科研工作流。需要中英文文献检索与整理、证据综合、专题报告、综述、论文写作、独立审稿、润色、引文与数据核查、医学循证、GEO 生信分析、系统评价与 Meta 分析，或处理 EMA 绘马（研笺）的批注及翻译任务时使用。
+  KINAX 科研工作流。需要中英文文献检索与整理、证据综合、专题报告、综述、论文写作、独立审稿、润色、引文与数据核查、医学循证、GEO 生信分析、系统评价与 Meta 分析，或处理 EMA 绘马（研笺）的批注、只读复核及翻译任务时使用。
   Literature search, research synthesis, academic writing, peer review, editing and fact-checking.
 license: MIT
 metadata:
-  version: "2.0.0"
+  version: "2.1.0"
 ---
 
 # KINAX
 
 按研究者要得到的结果选任务，不要求用户记模式名。只读当前步骤需要的文件，完成委托即停。只有「使用 KINAX」且目标不明时，询问要新建课题、接续工作、审改现稿还是分析数据；目标明确时直接开始。
 
-**EMA 任务优先**：用户指定 `.yanjian/jobs/<任务号>/request.json` 时，先读[交接规则](references/ema.md)，只处理该任务。参考材料不扩大选区；只新建约定的建议或译文，不直接写稿，不启动课题流程。
+**EMA 任务优先**：用户指定 `.yanjian/jobs/<任务号>/request.json` 时，先读[交接规则](references/ema.md)，只处理该任务。参考材料不扩大选区；只新建约定的复核意见、建议或译文，不直接写稿，不启动课题流程。
 
 ## 选择入口
 
