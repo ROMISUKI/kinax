@@ -14,6 +14,8 @@
 
 两者可以单独使用，也可以共用一个课题文件夹。
 
+**[使用指南与案例（PDF，16 页）](docs/KINAX-Guide.pdf)** · [直接下载](https://raw.githubusercontent.com/ROMISUKI/kinax/main/docs/KINAX-Guide.pdf)
+
 ## 开始使用
 
 **把下面这段话复制给你的 Agent：**
