@@ -124,6 +124,76 @@ def pick(page,quote,occurrence=0,action='#annotate'):
         assert page.locator('.quote').inner_text()==quote
 
 
+def check_themes(folder,profile):
+    project,final=fixture(folder)
+    original=final.read_bytes()
+    saved=profile/'theme.txt'
+    def palette():
+        return p.evaluate("""()=>['body','nav','#documents .active','.translation','.cite.chosen']
+            .map(selector=>getComputedStyle(document.querySelector(selector)).backgroundColor)""")
+    with launch(folder,profile) as p:
+        p.locator('#panel .source').wait_for()
+        default=palette()
+        p.locator('#search').click()
+        p.locator('#query').fill('注意力')
+        p.locator('#theme').click()
+        p.get_by_role('button',name='墨夜').hover()
+        p.wait_for_function("()=>getComputedStyle(document.body).colorScheme==='dark'")
+        dark=palette()
+        assert all(a!=b for a,b in zip(default,dark))
+        p.keyboard.press('Escape')
+        p.wait_for_function("()=>!pending.size")
+        assert not saved.exists() and palette()==default
+        assert p.locator('#query').is_visible() and p.locator('#query').input_value()=='注意力'
+        p.locator('#closeFind').click()
+        p.locator('#compareAll').click()
+        p.locator('#audit .auditFilters').wait_for()
+        p.locator('#theme').click()
+        p.get_by_role('button',name='梨木').hover()
+        p.wait_for_function("()=>document.documentElement.dataset.theme==='pear'")
+        p.keyboard.press('Escape')
+        assert p.locator('#audit').is_visible() and not saved.exists()
+        p.keyboard.press('Escape')
+        p.locator('#evidence').click()
+        p.locator('#panel .source').wait_for()
+        p.locator('#theme').press('Enter')
+        p.keyboard.press('ArrowDown')
+        p.keyboard.press('Enter')
+        p.wait_for_function("()=>!pending.size")
+        blue=palette()
+        assert blue[0]==blue[2] and blue[1]!=blue[0] and saved.read_text()=='blue'
+        p.set_viewport_size({'width':748,'height':500})
+        p.locator('#theme').click()
+        assert p.evaluate("""()=>{const r=document.querySelector('#themePanel').getBoundingClientRect();
+            return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&document.body.scrollWidth<=innerWidth}""")
+        p.get_by_role('button',name='梨木').click()
+        p.wait_for_function("()=>!pending.size")
+        assert saved.read_text()=='pear' and palette()[0] not in (blue[0],dark[0])
+        p.locator('#paper').evaluate("e=>e.scrollTop=120")
+        pick(p,'本研究的研究结果提示')
+        review=p.get_by_label('修改意见',exact=True)
+        review.fill('未保存的意见')
+        y=p.locator('#paper').evaluate('e=>e.scrollTop')
+        p.locator('#theme').click()
+        p.get_by_role('button',name='墨夜').click()
+        p.wait_for_function("()=>!pending.size")
+        assert y>0 and p.locator('#paper').evaluate('e=>e.scrollTop')==y
+        assert review.input_value()=='未保存的意见' and saved.read_text()=='night'
+        assert p.evaluate("String([...CSS.highlights.get('selection')][0])")=='本研究的研究结果提示'
+    with launch(folder,profile) as p:
+        p.locator('#panel .source').wait_for()
+        assert palette()==dark
+        p.locator('#theme').click()
+        assert p.get_by_role('button',name='墨夜',pressed=True).is_visible()
+        p.get_by_role('button',name='青竹').hover()
+        p.wait_for_function("()=>document.documentElement.dataset.theme==='bamboo'")
+        p.locator('.brand').click()
+        assert palette()==dark and p.locator('#themePanel').is_hidden()
+    assert saved.read_text()=='night' and final.read_bytes()==original
+    assert not list((project/'.yanjian/jobs').glob('*/request.json'))
+    print('PASS theme previews, keyboard, Escape in search and audit, narrow window, pending edit and restart')
+
+
 def check_review(folder,profile):
     project,final=fixture(folder)
     old=final.read_bytes()
@@ -176,8 +246,9 @@ def check_review(folder,profile):
         source.write_bytes(raw)
         p.locator('#about').click()
         assert '段小段' in p.locator('dialog').inner_text()
-        assert 'EMA · 绘马' in p.title() and 'EMA · 绘马 2.3.0' in p.locator('dialog').inner_text()
+        assert 'EMA · 绘马' in p.title() and 'EMA · 绘马 2.4.0' in p.locator('dialog').inner_text()
         assert p.locator('.brand').inner_text() == 'EMA · 绘马'
+        assert p.locator('.brand img').evaluate('img=>img.complete && img.naturalWidth>0 && img.naturalHeight>0')
         click('第三方许可')
         p.get_by_text('Microsoft WebView2',exact=True).wait_for()
         assert 'Copyright' in p.locator('dialog').inner_text()
@@ -463,16 +534,21 @@ def check_citation_map(folder,profile):
     draft=project/'06_draft/en/merged.md'
     draft.parent.mkdir()
     draft.write_text('# Second manuscript\n\n🚲 Repeated [P042-p4-s7]. Repeated [P042-p1-s2].\n',encoding='utf-8')
+    source=project/'02_clean_md/P042_reading.md'
+    initial=source.read_text('utf-8').replace('The design','Second line 🚲\nThe design')
+    source.write_bytes(initial.replace('\n','\r\n').encode('utf-8-sig'))
     renderer=Path(os.environ.get('KINAX_SCRIPTS',ROOT.parent/'skills/kinax/scripts'))/'render_citations.py'
     for style in ('numeric','apa'):
         output=project/f'07_final/{style}.md'
         subprocess.run([sys.executable,'-I','-B','-X','utf8',renderer,project,'--input',draft,
                         '--output',output,'--style',style,'--no-update-meta'],check=True)
     draft.unlink()  # The rendered copies retain their own bindings without this draft.
+    source.write_bytes(('\n\n'+initial).encode())
     with launch(project/'07_final/numeric.md',profile) as p:
         p.locator('#panel .source').wait_for()
         assert p.locator('.cite.mapped').count()==2
         assert 'does not establish causality' in p.locator('.source .text').inner_text()
+        assert not p.locator('#panel .warn').count()
         p.locator('.cite').nth(1).click()
         p.get_by_text('The study included 80 adults.',exact=True).wait_for()
         assert p.locator('#panel .chips button').all_inner_texts()==['P042-p1-s2']
@@ -480,6 +556,20 @@ def check_citation_map(folder,profile):
         p.locator('#panel .source').wait_for()
         assert p.locator('.cite.mapped').all_inner_texts()==['(Lee et al., 2025)']*2
         assert 'does not establish causality' in p.locator('.source .text').inner_text()
+        source.write_text(initial.replace('80 adults','18 adults'),encoding='utf-8')
+        p.locator('.cite').nth(1).click()
+        p.locator('#panel .warn').filter(has_text='原段内容已变').wait_for()
+        assert '18 adults' in p.locator('.source .text').inner_text()
+        assert not p.locator('.translation').count()
+        p.get_by_role('button',name='准备本稿缺失译文').click()
+        p.get_by_text('已打包 1 段待译原文',exact=True).wait_for()
+        task,=(project/'.yanjian/jobs').glob('zh-*/request.json')
+        assert [x['key'] for x in json.loads(task.read_bytes())['items']]==['P042-p4-s7']
+        p.get_by_role('button',name='稍后处理').click()
+        p.locator('.cite').first.click()
+        p.locator('.translation').wait_for()
+        assert not p.locator('#panel .warn').count()
+        source.write_text(initial,encoding='utf-8')
         p.locator(f'[data-file="07_final/{original.name}"]').click()
         p.locator('.cite.exact').first.wait_for()
         assert p.locator('.cite.exact').count()==2
@@ -522,6 +612,7 @@ if __name__=='__main__':
     if len(sys.argv)>1:
         check_workspace(Path(sys.argv[1]).resolve(),temp)
     else:
+        check_themes(temp/'themes',temp)
         check_review(temp/'workspace',temp)
         check_consistency(temp/'audit',temp)
         check_quiet_scan(temp/'quiet',temp)

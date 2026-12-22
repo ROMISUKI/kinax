@@ -12,6 +12,63 @@ from pathlib import Path
 from urllib.parse import quote
 
 
+def map_base(root: Path, output: Path) -> Path:
+    relative = output.relative_to(root / "07_final")
+    directory = root / "06_draft/citation_maps"
+    base = directory / relative
+    if output.suffix.lower() != ".md" or not base.resolve().is_relative_to(directory):
+        raise ValueError("终稿必须是本课题 07_final/ 下的 Markdown，引文表须保存在课题内")
+    return base
+
+
+def previous(root: Path, output: Path) -> dict | None:
+    path = map_base(root, output).with_suffix(".json")
+    if not path.exists():
+        return None
+    if path.is_symlink():
+        raise ValueError("不能读取链接到其他位置的引文表")
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    if (not isinstance(data, dict) or data.get("schema") != "kinax.citations.v1"
+            or data.get("document") != output.relative_to(root).as_posix()
+            or not re.fullmatch(r"[0-9a-f]{64}", str(data.get("sha256")))
+            or not isinstance(data.get("locations"), dict)
+            or not isinstance(data.get("citations"), list) or not data["citations"]):
+        raise ValueError(f"旧引文表与稿件不匹配，请核对：{path}")
+    for row in data["citations"]:
+        if (not isinstance(row, dict) or not isinstance(row.get("keys"), list) or not row["keys"]
+                or not isinstance(row.get("line"), int)):
+            raise ValueError("引文表缺失引用位置或锚点")
+        for key in row["keys"]:
+            if not isinstance(key, str) or not re.fullmatch(r"P\d{3,}(?:(?:-p\d+)?-s\d+)?", key):
+                raise ValueError("引文表中的键无效")
+            if "-s" in key and not isinstance(data["locations"].get(key), dict):
+                raise ValueError(f"引文表缺少原段位置：{key}")
+    for key, loc in data["locations"].items():
+        if not isinstance(loc, dict) or ("sha256" in loc and not re.fullmatch(r"[0-9a-f]{64}", str(loc["sha256"]))):
+            raise ValueError(f"原段版本字段无效：{key}")
+    return data
+
+
+def check_baseline(root: Path, output: Path, data: dict, map_only: bool, reviewed: set[str]) -> None:
+    """A recovery may observe today's text, but cannot certify it as yesterday's evidence."""
+    old = previous(root, output)
+    prior = old["locations"] if old else {}
+    if map_only and old and old["sha256"] == data["sha256"] and old["citations"] != data["citations"]:
+        raise ValueError("终稿文字相同，但本次锚点绑定与旧表不同。请核对原合稿，补表不能替换证据。")
+    changed = set()
+    for key, loc in data["locations"].items():
+        saved = prior.get(key, {})
+        if saved.get("sha256") and saved["sha256"] != loc["sha256"]:
+            changed.add(key)
+        if map_only and (not old or not saved.get("sha256") or saved.get("recovered") or old["sha256"] != data["sha256"]):
+            loc["recovered"] = True
+    if changed - reviewed:
+        keys = "、".join(sorted(changed - reviewed))
+        raise ValueError(f"原段内容已变：{keys}。旧表已保留。回读受影响的每处引用后，正式渲染时逐项指定 --reviewed-source 锚点。")
+    if reviewed - changed:
+        raise ValueError("复核参数与实际变动不符：" + "、".join(sorted(reviewed - changed)))
+
+
 def build(root: Path, draft: Path, output: Path, content: bytes, style: str, labels: dict,
           occurrences: list[tuple[int, str, list[str]]], locations: dict) -> dict:
     """Positions supplied by the renderer are Python offsets in BOM-free LF text."""
@@ -73,6 +130,8 @@ def table(data: dict, text: str, depth: int) -> str:
                 anchored += 1
                 path = "../" * depth + quote(loc["file"])
                 tag += f' <a href="{path}" title="{escape(loc["file"])}">原文第 {loc["line"]} 行</a>'
+                if loc.get("recovered"):
+                    tag += ' <span>补表时记录，出稿版本未知</span>'
             else:
                 tag += ' <span>仅文献</span>'
             refs.append(f"<div>{tag}</div>")
@@ -99,7 +158,7 @@ code,b,a{color:#166351}mark{background:#fae5ad;padding:1px 3px}span{color:#90531
 <h1>引文对照表</h1>""" +
             f'<p>{escape(data["document"])} · 合稿 {escape(data["draft"])} · 版本 {data["sha256"][:12]}</p>'
             f'<p>共 {total} 处 · 全部有段落 {full} · 部分有段落 {partial} · 仅文献 {total-full-partial}。'
-            '行列从 1 开始，列按 UTF-16 计。原文行号指段末锚点，点击可打开原文文件。</p>' +
+            '行列从 1 开始，列按 UTF-16 计。行号为建表时的段末位置。此表为静态快照，点引文可在 EMA 核对当前原段。</p>' +
             """
 <input type="search" placeholder="搜索引文、锚点或原句" aria-label="搜索引文">
 <select aria-label="定位范围"><option value="">全部引文</option><option value="full">全部有段落</option>
@@ -125,9 +184,7 @@ query.oninput=scope.onchange=filter;filter();
 
 def save(root: Path, output: Path, content: bytes, data: dict, *, map_only: bool = False) -> None:
     relative = output.relative_to(root / "07_final")
-    base = root / "06_draft/citation_maps" / relative
-    if not base.resolve().is_relative_to(root / "06_draft/citation_maps"):
-        raise ValueError("引文对照表目录必须在本课题内")
+    base = map_base(root, output)
     text = content.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
     artifacts = {
         base.with_suffix(".html"): table(data, text, len(relative.parts) + 1).encode(),

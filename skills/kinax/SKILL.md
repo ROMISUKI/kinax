@@ -1,11 +1,11 @@
 ---
 name: kinax
 description: >-
-  KINAX 科研工作流。需要中英文文献检索与整理、证据综合、专题报告、综述、论文写作、独立审稿、润色、引文与数据核查、医学循证、GEO 生信分析、系统评价与 Meta 分析，或处理 EMA 绘马（研笺）的批注、只读复核及翻译任务时使用。
-  Literature search, research synthesis, academic writing, peer review, editing and fact-checking.
+  KINAX 科研工作流。需要中英文文献检索与整理、证据综合、专题报告、综述、论文写作、独立审稿、润色、审稿回复与返修核对、投稿检查、引文与数据核查、医学循证、GEO 生信分析、系统评价与 Meta 分析，或处理 EMA · 绘马的批注、只读复核及翻译任务时使用。
+  Literature search, research synthesis, academic writing, peer review, revision, rebuttal audit, editing and fact-checking.
 license: MIT
 metadata:
-  version: "2.3.0"
+  version: "2.4.0"
 ---
 
 # KINAX
@@ -21,7 +21,7 @@ metadata:
 | 找文献、导入题录、取全文、清洗与打锚点 | [文献检索](modules/literature-search.md) | [检索策略](references/search-strategy.md) |
 | 综合多篇研究、抽卡、矩阵、报告或综述大纲 | [研究综合](modules/research-synthesis.md) | [专题报告](references/mode-report.md) / [综述](references/mode-review.md) |
 | 依大纲写章节或整稿 | [学术写作](modules/academic-writing.md) | [作者指南](references/synthesis-writing-guide.md) |
-| 已有稿件，独立评价贡献、论证、表达 | [独立审稿](modules/academic-review.md) | [交接](references/writing-review.md) · [中文](references/review/zh.md) / [英文](references/review/en.md) |
+| 独立评价贡献与论证，或按外审意见复核返修、投稿材料 | [独立审稿](modules/academic-review.md) | 新稿：[交接](references/writing-review.md) · [中文](references/review/zh.md) / [英文](references/review/en.md)；已有意见或刊规：[返修与投稿](references/submission.md) |
 | 仅润色、压缩、去 AI 味或只查不改 | [学术润色](modules/academic-editing.md) | [事实保护](references/academic-deai-polish.md) · [中文](references/polish/zh.md) / [英文](references/polish/en.md) |
 | 查数字、核引文、回源、内容定稿与排版交接 | [事实核查](modules/fact-check.md) | [核查协议](references/fact-check-rubric.md) |
 | 医学证据分级、偏倚与临床外推边界 | [生物医学](modules/biomed.md) | [循证规范](references/mode-biomed.md) |

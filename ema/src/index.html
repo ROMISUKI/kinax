@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="{{theme}}">
 <head>
   <meta charset="utf-8">
   <title>EMA · 绘马 — 论文审阅台</title>
@@ -13,13 +13,7 @@
 <body>
   <header>
     <div class="brand">
-      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-        <rect width="32" height="32" rx="7" fill="#125b51"/>
-        <path fill="#fffdf4" d="M5 12 16 6l11 6v13H5Z"/>
-        <circle cx="16" cy="11" r="2" fill="#125b51"/>
-        <path stroke="#efb66e" stroke-width="2" stroke-linecap="round" d="M16 11V4"/>
-        <path stroke="#125b51" stroke-width="2" stroke-linecap="round" d="M10 17h12m-12 4h8"/>
-      </svg>
+      <img width="32" height="32" alt="" draggable="false" src="data:image/svg+xml;base64,{{icon}}">
       <strong>EMA · 绘马</strong>
     </div>
     <button id="rail" data-icon="panel" title="展开或收起目录" aria-label="展开或收起目录"></button>
@@ -29,6 +23,13 @@
     <button id="compareAll" class="ghost" data-icon="grid" disabled>全稿核对</button>
     <button id="folder" data-icon="folder">打开目录</button>
     <button id="refresh" data-icon="refresh" title="刷新稿件、引文与批注 (F5)" aria-label="刷新稿件、引文与批注"></button>
+    <div id="themes">
+      <button id="theme" data-icon="palette" aria-controls="themePanel" aria-expanded="false">主题</button>
+      <div id="themePanel" role="group" aria-label="阅读主题" hidden>
+        <div class="spread"><strong>阅读主题</strong><span class="hint">悬停预览，点击应用</span></div>
+        <div id="themeOptions"></div>
+      </div>
+    </div>
     <button id="about" data-icon="help" title="使用说明与关于" aria-label="使用说明与关于"></button>
   </header>
   <main>

@@ -51,7 +51,7 @@ MODE_META: dict[str, dict[str, str]] = {
         "label": "正规生物医疗科研（biomed）",
         "scope": "聚焦临床/生物医学循证调研与科研写作，强制 PICO 框定、证据等级分级、偏倚风险记录与严禁跨层级外推。",
         "stage1_tip": "先在课题 `AGENTS.md` 填清 PICO；优先 PubMed / Europe PMC / Cochrane 指南、Meta、RCT 与大样本队列，记录纳入/排除计数。",
-        "stage3_tip": "卡片硬字段必含：研究类型与证据等级、样本量 n 与随访期、干预 vs 对照、效应量（OR/HR/RR/95% CI/p 值）、不良事件、偏倚风险与 COI（原文未提一律填“未报告”）。",
+        "stage3_tip": "卡片硬字段必含：研究类型与证据等级、样本量 n 与随访期、干预 vs 对照、效应量（OR/HR/RR/95% CI/p 值）、不良事件、偏倚风险与 COI。区分未核、未报告、未测量和零事件。",
         "stage4_tip": "按临床问题、证据等级与异质性组织大纲，冲突结论优先按样本量、随访期与偏倚风险解释，不按篇数多数决。",
         "stage5_tip": "严禁把动物/体外实验直接外推为人体临床疗效；严禁把观察性队列相关性写成因果定论；按原文保留样本量、统计量和单位。",
         "stage6_extra": "逐字复核全部统计量与单位、临床外推措辞以及患者去标识化合规；涉及队列/系统综述可对照 STROBE / PRISMA 条目。",
@@ -179,7 +179,8 @@ def build_matrix(mode: str) -> str:
     return (
         "# 全局证据对比矩阵\n\n"
         "## 本课题统一抽取 Schema\n\n"
-        "- （Stage 3 开始前由强推理主控模型结合 3~5 篇代表作确认最终字段与分类标签）\n\n"
+        "- 结合代表作确认字段、单位与标签。卡片记录实际阅读范围，区分原作者自述和本次评阅推断。\n"
+        "- 涉及关键分歧时并列双方锚点，分别记能否比较、解释的依据与剩余疑问。\n\n"
         "## 横向对比总表\n\n"
         f"{header}"
     )
@@ -190,7 +191,7 @@ def build_outline(title: str) -> str:
         f"# 写作大纲与缺口分析：{title}\n\n"
         "## 1. 方向判断\n\n"
         "- **目标读者与核心问题**：\n"
-        "- **拟贡献及比较对象**：\n"
+        "- **拟贡献与最接近的已有工作，涉及首创或空白时注明检索范围和日期**：\n"
         "- **关键原文能支持的结论与适用范围**：\n"
         "- **最强反例或替代解释的影响，是否需要收窄范围或补证**：\n\n"
         "## 2. 分类树 / 结构脉络（Taxonomy）\n\n"
@@ -280,7 +281,7 @@ def build_topic_guide(title: str, mode: str) -> str:
         "- **第 1 步（定尺子）**：\n"
         f"  > 用户已给足研究范围时，由父代理读取 `02_clean_md/` 中最具代表性的 3~5 篇核心文献，结合本课题 `{mode}` 模式目标，自行确定文献卡片的抽取字段和填写规则（Schema）与分类标签，写入 `04_matrix.md` 顶部并更新 `STATUS.md`，随后直接执行下一步的分批抽取，无需等待用户确认。\n"
         "- **第 2 步（分批抽卡与汇总）**：\n"
-        "  > 将 `02_clean_md/` 全部文献按每批 10~20 篇分批（可并发派发子代理）批量抽取 `03_cards/Pxxx.md`：每条结论与数字必带 `[P001-pY-sZ]` 锚点，未报告项标“未报告”，严禁并发修改 `04_matrix.md` 或 `STATUS.md`。全部完成后由主控代理统一汇总填入 `04_matrix.md` 总表并更新 `STATUS.md`。\n\n"
+        "  > 分批回读 `02_clean_md/`，抽取 `03_cards/Pxxx.md`。每条关键结论与数字附原段锚点，注明实际阅读范围，分开记录原作者自述和评阅推断。缺材料标待核，不能据摘要判定全文未报告。由主控统一汇总到 `04_matrix.md`，核对关键分歧，更新 `STATUS.md`。\n\n"
         "### Stage 4：全局统筹、缺口补采与大纲确认（★ 人工审改关口）\n"
         f"- **本模式要点**：{info['stage4_tip']}\n"
         "- **提示词示例**：\n"
@@ -294,7 +295,7 @@ def build_topic_guide(title: str, mode: str) -> str:
         "### Stage 6：集中回源与内容定稿\n"
         f"- **本模式核查重点**：{info['stage6_extra']}\n"
         "  > 主控先接续整稿审稿，另起独立只读核查。按 `fact-check-rubric.md` 先收风险判断，再交带编号的疑点。对照最新版合稿、随稿附件、原文和未引反例，集中核实数字、口径、引文与推断。把逐项决定及修复结果记入 `06_draft/audit_report.md`。只复核改动及关联处；推翻核心答案才重新整稿审读。\n\n"
-        "  > 解决证据缺口后，按 `modules/fact-check.md` 运行 `render_citations.py` 输出 `07_final/final.md`，自动核对锚点并生成 `06_draft/citation_maps/final.html` 和 `final.json`。各语种分别从对应合稿出稿，改动引文回合稿重渲染。需要 LaTeX 或投稿 PDF 时再按模板排版、编译。更新 `STATUS.md` 记录实际交付。\n"
+        "  > 解决证据缺口后，按 `modules/fact-check.md` 运行 `render_citations.py` 输出 `07_final/final.md`，自动核对锚点并生成 `06_draft/citation_maps/final.html` 和 `final.json`。各语种分别从对应合稿出稿。原文更新后用 `paper_check.py sources` 定位受影响的引用，回读确认后再出稿。需要排版时按模板编译；返修或投稿按 `references/submission.md` 核对。更新 `STATUS.md` 记录实际交付。\n"
     )
 
 

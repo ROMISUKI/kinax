@@ -62,7 +62,7 @@ npx skills@1.7.2 add ROMISUKI/kinax --skill kinax --agent opencode --copy --yes
 - **从本项目 v1 迁移**：先安装并验证 `kinax`。确认旧 `research-synthesis` 来自 `ROMISUKI` 后，将它备份到技能扫描目录之外，保留本地修改。将自己维护的调用规则中的旧 ID 改为 `kinax`，脚本路径改为新 Skill 目录下的 `scripts/`。无需重建课题或改写原文、`meta.json` 和锚点。旧版仍在[历史发布页](https://github.com/ROMISUKI/kinax/releases/tag/v1.0.0)。
 - **更新 ZIP 安装**：对新解压的副本执行 `python3 kinax/scripts/setup_kinax.py --to "<技能父目录>" --backup "<同一磁盘上未占用的备份路径>"`。先检查本地改动。备份放在所有技能扫描目录之外。脚本拒绝直接覆盖、替换链接或覆盖已有备份。完成后再检查最终副本。
 - **更新 CLI 安装**：沿用原安装工具和作用域更新；不要用 ZIP 覆盖链接。Git 检出按原仓库更新。需要回退时将新版移出扫描路径，恢复备份到原位并刷新宿主。
-- **桌面端**：关闭旧版研笺，用 EMA 打开原来的课题路径。保留 `.yanjian/`、`%LOCALAPPDATA%\YanJian` 和原稿，它们存放任务、译文、索引与撤销所需数据。
+- **桌面端**：关闭旧版程序，换用新版 `EMA.exe` 打开原来的课题路径。保留 `.yanjian/`、`%LOCALAPPDATA%\YanJian` 和原稿，它们存放任务、译文、索引与撤销所需数据。
 
 ## 常见问题
 

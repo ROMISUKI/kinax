@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("EMA · 绘马 — 论文审阅台")]
 [assembly: AssemblyCompany("段小段")]
 [assembly: AssemblyProduct("EMA · 绘马")]
-[assembly: AssemblyVersion("2.3.0.0")]
-[assembly: AssemblyFileVersion("2.3.0.0")]
+[assembly: AssemblyVersion("2.4.0.0")]
+[assembly: AssemblyFileVersion("2.4.0.0")]
 
 internal static class Program
 {

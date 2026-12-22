@@ -107,6 +107,7 @@ class WorkflowTest(unittest.TestCase):
             ("P < .05", "P > .05", 1),
             (r"\cite{Alpha}", r"\cite{Beta}", 1),
             ("观察值 [P001-s1]", "观察值 [P001-s2]", 1),
+            ("A (Lin, 2025a).", "A (Lin, 2025b).", 1),
             ("No events occurred.", "Events occurred.", 3),
             ("X was associated with Y.", "X caused Y.", 3),
             ("干预组 2%，对照组 4%。", "对照组 2%，干预组 4%。", 3),
@@ -196,13 +197,17 @@ class WorkflowTest(unittest.TestCase):
             self.assertEqual(data["sha256"], hashlib.sha256(out.read_bytes()).hexdigest())
             self.assertEqual(data["draft"], "06_draft/en/merged.md")
             self.assertEqual(data["document"], f"07_final/{style}.md")
-            self.assertEqual(data["locations"]["P005-s2"], {"file": "02_clean_md/P005.md", "line": 3})
+            self.assertEqual(data["locations"]["P005-s2"], {"file": "02_clean_md/P005.md", "line": 3,
+                             "sha256": hashlib.sha256(b"Second").hexdigest()})
             rows = data["citations"]
             self.assertEqual([r["keys"] for r in rows[:2]], [["P005-s2"], ["P005-s1"]])
             self.assertEqual(rows[0]["label"], rows[1]["label"])
             self.assertEqual(rows[2]["keys"], (["P005-s2", "P005-s1", "P002-s1"] if style == "numeric"
                                                else ["P002-s1", "P005-s2", "P005-s1"]))
-            self.assertEqual(rows[2]["label"], "[1, 2]" if style == "numeric" else "(Park, 2025; Park, 2025)")
+            self.assertEqual(rows[2]["label"], "[1, 2]" if style == "numeric" else "(Park, 2025b; Park, 2025a)")
+            if style == "apa":
+                self.assertEqual(rows[0]["label"], "(Park, 2025a)")
+                self.assertIn("- Park (2025a). One.\n- Park (2025b). Two.", out.read_text("utf-8"))
             self.assertEqual(len(rows), 3)
             for r in rows:
                 line = out.read_text("utf-8").splitlines()[r["line"]-1].encode("utf-16-le")
@@ -222,6 +227,107 @@ class WorkflowTest(unittest.TestCase):
             self.assertEqual(machine.read_bytes(), original)
             self.assertEqual(out.read_bytes(), raw + b"Edited")
         self.assertEqual([p.read_bytes() for p in (meta, draft)], before)
+
+    def test_submission_scope_and_numeric_signals(self):
+        path = self.work / "审阅稿.md"
+        cmd = ("paper_check.py", "submission", path, "--allow", "CI")
+        sample = ("# Title\n## 摘要\n随机对照试验（RCT）中，n＝35，20％，95% CI。\n"
+                  "## Abstract\n### Results\nThe RCT reported 30%, 95% CI. n=35.\n"
+                  "## Methods\nA randomized controlled trial (RCT) was conducted. [P001-s3]\n"
+                  "```\nXYZ\n```\n## References\nOther (WHO, 2020). ABC.\n")
+        path.write_text(sample, encoding="utf-8")
+        result = self.cli(*cmd, code=3)
+        self.assertIn("英文摘要 L6 RCT", result)
+        self.assertIn("20%", result)
+        self.assertIn("30%", result)
+        self.assertEqual(result.count("REVIEW"), 3)
+        self.assertEqual(path.read_text("utf-8"), sample)
+        path.write_text(sample.replace("The RCT", "The randomized controlled trial (RCT)").replace("30%", "20%"),
+                        encoding="utf-8")
+        self.cli(*cmd)
+        path.write_text("## Methods\nRCT data are available.", encoding="utf-8")
+        self.assertIn("未做跨语言数值比对", self.cli(*cmd, code=3))
+
+    def test_source_versions_across_moves_changes_and_recovery(self):
+        root = self.topic
+        self.cli("init_topic.py", root, "--title", "Evidence", "--mode", "review")
+        meta, draft = root / "meta.json", root / "06_draft/merged.md"
+        meta.write_text('{"papers":{"P001":{"authors":"Lin","title":"Survey","year":2025}}}', encoding="utf-8")
+        source = root / "02_clean_md/P001.md"
+        text = "# First\n\n甲 🚲\n21 records. [P001-s1]  \nOther. [P001-s2]\n"
+        source.write_bytes(text.replace("\n", "\r\n").encode("utf-8-sig"))
+        draft.write_text("A [P001-s1]\nB [P001-s2]\nC [P001-s1]", encoding="utf-8")
+        out = root / "07_final/final.md"
+        cmd = ("render_citations.py", root, "--input", draft, "--output", out)
+        verify = ("paper_check.py", "sources", root)
+        self.cli(*cmd)
+        mapping = root / "06_draft/citation_maps/final.json"
+        saved = [out, mapping, mapping.with_suffix(".html"), meta]
+        original = [p.read_bytes() for p in saved]
+        version = json.loads(original[1])["locations"]["P001-s1"]
+        self.assertEqual(version["sha256"], hashlib.sha256("甲 🚲\n21 records.".encode()).hexdigest())
+        source.write_bytes(("\n\n" + text).encode())
+        self.cli(*verify)
+        source.write_text(text.replace("Other. ", ""), encoding="utf-8")
+        result = self.cli(*verify, code=1)
+        self.assertIn("P001-s2", result)
+        self.assertNotIn("P001-s1", result)
+        self.cli(*cmd, code=1)
+        source.write_text(text.replace("21", "12"), encoding="utf-8")
+        result = self.cli(*verify, code=1)
+        self.assertIn("#1 L1", result)
+        self.assertIn("#3 L3", result)
+        self.assertNotIn("P001-s2", result)
+        for flags in [(), ("--map-only",), ("--reviewed-source", "P001-s2")]:
+            self.cli(*cmd, *flags, code=2)
+            self.assertEqual([p.read_bytes() for p in saved], original)
+        self.cli(*cmd, "--reviewed-source", "P001-s1")
+        self.cli(*verify)
+        self.cli(*cmd, "--map-only")
+        self.cli(*verify)
+        # An identical bibliography cannot be used to swap an occurrence's evidence.
+        draft.write_text("A [P001-s2]\nB [P001-s2]\nC [P001-s1]", encoding="utf-8")
+        self.cli(*cmd, "--map-only", code=2)
+        draft.write_text("A [P001-s1]\nB [P001-s2]\nC [P001-s1]", encoding="utf-8")
+        legacy = json.loads(mapping.read_bytes())
+        for loc in legacy["locations"].values():
+            del loc["sha256"]
+        mapping.write_text(json.dumps(legacy), encoding="utf-8")
+        self.cli(*verify, code=3)
+        self.cli(*cmd, "--map-only")
+        self.assertTrue(json.loads(mapping.read_bytes())["locations"]["P001-s1"]["recovered"])
+        self.cli(*verify, code=3)
+        source.write_text(text, encoding="utf-8")
+        self.cli(*verify, code=1)
+        self.assertEqual(out.read_bytes(), original[0])
+
+    def test_author_groups_and_handwritten_suffixes(self):
+        root = self.topic
+        self.cli("init_topic.py", root, "--title", "Names", "--mode", "review")
+        papers = {}
+        for i, (authors, title) in enumerate([("Lee; Chan; Wu", "Zoo"), ("Lee; Fang; Wu", "Pairs"),
+                                               ("Lee; Chan; Wu", "The Archive"), ("Lee; Chan; Wu", "A draft")], 1):
+            pid = f"P{i:03d}"
+            papers[pid] = dict(authors=authors, short_author="Lee et al.", year=2025, title=title)
+            (root / f"02_clean_md/{pid}.md").write_text(f"Survey [{pid}-s1]", encoding="utf-8")
+        meta, draft = root / "meta.json", root / "06_draft/merged.md"
+        meta.write_text(json.dumps({"papers": papers}), encoding="utf-8")
+        out = root / "07_final/final.md"
+        cmd = ("render_citations.py", root, "--input", draft, "--output", out, "--style", "apa", "--no-update-meta")
+        text = "A [P001-s1]. B [P002-s1]. A [P003-s1]."
+        draft.write_text(text, encoding="utf-8")
+        self.cli(*cmd)
+        original = out.read_text("utf-8")
+        self.assertIn("A (Lee, Chan, & Wu, 2025b). B (Lee, Fang, & Wu, 2025). A (Lee, Chan, & Wu, 2025a).", original)
+        self.assertIn("Lee; Chan; Wu (2025a). The Archive.", original)
+        for label in ["Lee et al., 2025a", "Lee, Chan, & Wu, 2025b", "Lee, Fang, & Wu, 2025"]:
+            draft.write_text(text + f" ({label})", encoding="utf-8")
+            self.cli(*cmd, code=1)
+        draft.write_text(text, encoding="utf-8")
+        del papers["P002"]["authors"]
+        meta.write_text(json.dumps({"papers": papers}), encoding="utf-8")
+        self.cli(*cmd, code=2)
+        self.assertEqual(out.read_text("utf-8"), original)
 
     def test_repeated_paper_cannot_bypass_binding_at_final_render(self):
         root = self.topic

@@ -228,8 +228,11 @@ const Audit=(()=>{
       const blocks=await call('source',{pid:id});
       for(const key of refs.filter(k=>Core.pid(k)===id)) {
         const found=blocks.filter(b=>b.key===key);
-        if(found.length===1)option(key,`${key} · ${found[0].text}`,'原文');
-        else list.append(box('hint',key+' 缺失或重复，无法加入'));
+        const version=found.length===1&&Core.sourceVersion(state.locations,found[0]);
+        if(found.length!==1||version?.changed) {
+          chosen.delete(key);
+          list.append(box('warn',key+(version?.changed?' 原段已变':' 缺失或重复')+'，无法加入'));
+        } else option(key,`${key} · ${found[0].text}`,version?'原文（出稿版本未知）':'原文');
       }
     }
     if(group!==g||state.tab!=='compare')return;
@@ -298,7 +301,10 @@ const Audit=(()=>{
     const found=blocks.filter(b=>b.key===key);
     if(found.length!==1){target.append(box('warn',found.length?'锚点重复，待核对。':'没有找到此原文。'));return;}
     const b=found[0];
+    const version=Core.sourceVersion(state.locations,b);
+    if(version)target.append(box(version.changed?'warn':'hint',version.message));
     target.append(box('hint',`${b.filename} · 第 ${b.line} 行`),excerpt(b.text,380));
+    if(version?.changed)return;
     if(b.zh) {
       const zh=box('translation',b.zh);zh.hidden=!r.open;
       const toggle=small(r.open?'收起译文':'展开译文',()=>{r.open=!r.open;toggle.textContent=r.open?'收起译文':'展开译文';zh.hidden=!r.open;});

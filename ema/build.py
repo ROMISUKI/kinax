@@ -1,12 +1,14 @@
-"""Build the offline x64 desktop app. Python 3.10+, Pillow, WebView2 SDK."""
+"""Build the offline x64 desktop app. Python 3.10+, Pillow, PyMuPDF, Node.js, WebView2 SDK."""
 from pathlib import Path
+import base64
 import gzip
 import hashlib
 import os
 import subprocess
 import sys
 import tempfile
-from PIL import Image, ImageDraw
+import pymupdf
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
 SRC = ROOT / "src"
@@ -22,15 +24,11 @@ PARTS = {
 }
 
 
-def icon(path):
-    image = Image.new("RGBA", (512, 512))
-    pen = ImageDraw.Draw(image)
-    pen.rounded_rectangle((4, 4, 508, 508), 115, fill="#125b51")
-    pen.polygon([(80, 192), (256, 96), (432, 192), (432, 400), (80, 400)], fill="#fffdf4")
-    pen.ellipse((224, 144, 288, 208), fill="#125b51")
-    pen.rounded_rectangle((240, 48, 272, 192), 16, fill="#efb66e")
-    for y, end in [(272, 368), (336, 304)]:
-        pen.rounded_rectangle((144, y - 16, end, y + 16), 16, fill="#125b51")
+def icon(path, svg):
+    with pymupdf.open(stream=svg, filetype="svg") as doc:
+        pix = doc[0].get_pixmap(matrix=pymupdf.Matrix(4, 4), alpha=True)
+    # MuPDF returns premultiplied alpha; ICO expects straight alpha.
+    image = Image.frombytes("RGBa", (pix.width, pix.height), pix.samples).convert("RGBA")
     image.save(path, sizes=[(n, n) for n in (16, 20, 24, 32, 48, 64, 128, 256)])
 
 
@@ -41,7 +39,8 @@ def build():
     DIST.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=DIST) as stage:
         tmp = Path(stage)
-        icon(tmp / "app.ico")
+        svg = (ROOT / "icon/dir-c1-unified.svg").read_bytes()
+        icon(tmp / "app.ico", svg)
         exe = tmp / "EMA.exe"
         args = [csc, "/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/codepage:65001",
                 "/utf8output", f"/out:{exe}", f"/win32manifest:{SRC / 'app.manifest'}", f"/win32icon:{tmp / 'app.ico'}",
@@ -64,6 +63,7 @@ def build():
             if name.endswith(".js"):
                 subprocess.run(["node", "--check", SRC / name], check=True)
             resources[name] = (SRC / name).read_bytes()
+        resources["index.html"] = resources["index.html"].replace(b"{{icon}}", base64.b64encode(svg))
         for key, data in resources.items():
             path = tmp / (key + ".gz")
             path.write_bytes(gzip.compress(data, mtime=0))

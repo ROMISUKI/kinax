@@ -37,7 +37,7 @@
 | [文献检索](docs/literature-search.md) | 检索中英文题录、去重、补全文，把原文标到段落 | [Literature Search](skills/kinax/modules/literature-search.md) |
 | [研究综合](docs/research-synthesis.md) | 对照多篇研究，整理共识、矛盾、缺口和报告或综述大纲 | [Research Synthesis](skills/kinax/modules/research-synthesis.md) |
 | [学术写作](docs/academic-writing.md) | 按确认过的大纲分节回读原文，让论断带着出处进入草稿 | [Academic Writing](skills/kinax/modules/academic-writing.md) |
-| [独立审稿](docs/academic-review.md) | 先看整稿能否讲清贡献，再对照材料找论证断点 | [Academic Review](skills/kinax/modules/academic-review.md) |
+| [独立审稿](docs/academic-review.md) | 先盲读再核验证据；返修时逐项对照外审意见、回信和修订稿 | [Academic Review](skills/kinax/modules/academic-review.md) |
 | [学术润色](docs/academic-editing.md) | 中英文分别处理，比较改稿前后的数字、单位、引文与措辞 | [Academic Editing](skills/kinax/modules/academic-editing.md) |
 | [事实核查](docs/fact-check.md) | 逐项回源，检查数据口径、反例和引用，生成正式参考文献 | [Fact Check](skills/kinax/modules/fact-check.md) |
 | [生物医学](docs/biomed.md) | 明确临床问题，评价证据质量、偏倚与外推边界 | [Biomed](skills/kinax/modules/biomed.md) |
@@ -54,7 +54,7 @@
 
 EMA 本身不调用模型。可直接打开 Markdown 或 TeX，在本机阅读和批注。KINAX 为每份 Markdown 终稿生成[引文对照表](docs/fact-check.md#生成正式引用)，点击同一文献的不同引用，可分别回到各自绑定的原文段落。
 
-[下载 Windows 版](https://github.com/ROMISUKI/kinax/releases/latest/download/EMA.exe) · [阅读与批注指南](ema/README.md) · [任务交接规则](skills/kinax/references/ema.md)
+[下载 Windows 版](https://github.com/ROMISUKI/kinax/releases/latest/download/EMA.exe) · [四款阅读主题](ema/README.md#阅读主题) · [阅读与批注指南](ema/README.md) · [任务交接规则](skills/kinax/references/ema.md)
 
 ## 更多文档
 

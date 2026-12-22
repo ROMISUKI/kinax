@@ -37,6 +37,15 @@ for(const bad of [{...map,sha256:'b'.repeat(64)},{...map,document:'07_final/fina
   assert.ok(x.hits.every(h=>h.kind==='paper'&&h.keys.every(k=>!k.includes('-s'))));
 }
 assert.ok(C.citations(mapped,p,document,sha,'{').warning);
+const block={key:'P042-s2',sha:'b'.repeat(64)};
+assert.match(C.sourceVersion(valid.locations,block).message,/旧表/);
+const versioned={...map,locations:{...map.locations,[block.key]:{line:7,sha256:block.sha}}};
+assert.equal(C.sourceVersion(load(versioned).locations,block),null);
+assert.ok(C.sourceVersion(load(versioned).locations,{...block,sha:'c'.repeat(64)}).changed);
+versioned.locations[block.key].recovered=true;
+assert.match(C.sourceVersion(load(versioned).locations,block).message,/补表/);
+versioned.locations[block.key].sha256='broken';
+assert.ok(load(versioned).warning);
 for (const [x,y] of [['本研究的研究结果可能提示','结果可能提示'],['This is a study.','It was a review.'],['😊 \nβ','β \n😊'],['one','two'],['','more'],['less','']]) {
   const d=C.diff(x,y);
   assert.equal(d.map(c=>c.old).join(''),x);

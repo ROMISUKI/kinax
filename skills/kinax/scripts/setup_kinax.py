@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = """add_anchors citation_map dump_audit_summary fetch_fulltext fetch_geo html_to_md
 init_topic mineru_to_md organize_raw paper_check register_papers render_catalog
-render_checklist render_citations search_papers setup_kinax xml_to_md""".split()
+render_checklist render_citations search_papers setup_kinax submission_check xml_to_md""".split()
 
 
 def check(root: Path) -> None:

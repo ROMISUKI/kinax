@@ -23,6 +23,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import defaultdict
 from pathlib import Path
 
 GAP_RE = re.compile(r"\[MATERIAL\s+GAP[^\]]*\]", re.IGNORECASE)
@@ -40,9 +41,9 @@ def normalize_id(raw_num: str) -> str:
     return f"P{n:03d}"
 
 
-def format_reference_entry(pid: str, info: dict) -> str:
+def format_reference_entry(pid: str, info: dict, display_year: str | None = None) -> str:
     authors = (info.get("authors") or info.get("short_author") or pid).strip()
-    year = str(info.get("year") or "n.d.").strip()
+    year = display_year or str(info.get("year") or "n.d.").strip()
     title = (info.get("title") or pid).strip()
     venue = (info.get("venue") or "").strip()
     doi_or_url = (info.get("doi_or_url") or "").strip()
@@ -53,6 +54,57 @@ def format_reference_entry(pid: str, info: dict) -> str:
     if doi_or_url:
         parts.append(doi_or_url)
     return " ".join(parts)
+
+
+def letter(index: int) -> str:
+    suffix = ""
+    while index:
+        index, remainder = divmod(index - 1, 26)
+        suffix = chr(97 + remainder) + suffix
+    return suffix
+
+
+def author_year(cited: list[str], papers: dict) -> tuple[dict, dict, list[str]]:
+    """Resolve only cited records. Keep bibliography, inline labels and mapping in agreement."""
+    from paper_check import format_apa_inline, full_author
+
+    def norm(s):
+        return " ".join(s.split()).casefold()
+
+    labels = {p: format_apa_inline(p, papers[p]) for p in cited}
+    years = {p: str(papers[p].get("year") or "n.d.").strip() for p in cited}
+    titles = {p: re.sub(r"^(?:the|an|a)\s+", "", norm(papers[p].get("title") or "")) for p in cited}
+    authors = {p: full_author(papers[p]) for p in cited}
+    by_author = defaultdict(list)
+    by_label = defaultdict(list)
+    for p in cited:
+        by_author[norm(authors[p] or labels[p]), years[p]].append(p)
+        by_label[norm(labels[p])].append(p)
+    expand = set()
+    for group in by_label.values():
+        if len(group) > 1 and len({norm(authors[p]) for p in group}) > 1:
+            expand.update(group)
+    for group in by_author.values():
+        if len(group) == 1 and group[0] not in expand:
+            continue
+        if any(not authors[p] or re.search(r"(?:\bet al\.?|等|…|\.{3}|待补全|unknown)$", authors[p], re.I)
+               for p in group):
+            raise ValueError("作者缩写冲突，请补齐有序作者名单：" + "、".join(group))
+        if len(group) > 1:
+            if (len({titles[p] for p in group}) != len(group)
+                    or any(not titles[p] or not re.fullmatch(r"\d{4}", years[p]) for p in group)):
+                raise ValueError("同作者题录无法区分，请核对年份、题名及重复登记：" + "、".join(group))
+            for i, p in enumerate(sorted(group, key=titles.get), 1):
+                years[p] += letter(i)
+        # Even inconsistent short names for the same author list must yield one stem.
+        stem = authors[group[0]] if expand.intersection(group) or len({labels[p] for p in group}) > 1 else (
+            labels[group[0]].rsplit(", ", 1)[0])
+        for p in group:
+            labels[p] = f"{stem}, {years[p]}"
+    if len({norm(s) for s in labels.values()}) != len(cited):
+        raise ValueError("作者年份标签仍有重名，请核对完整作者与年份。")
+    order = sorted(cited, key=lambda p: (norm(authors[p] or labels[p]), str(papers[p].get("year") or ""), titles[p]))
+    return labels, years, order
 
 
 def normalize_doi(raw: str) -> str:
@@ -194,6 +246,8 @@ def main() -> int:
     parser.add_argument("--ref-heading", default=None, help="自定义参考文献标题（默认按风格自动选择）")
     parser.add_argument("--no-update-meta", action="store_true", help="不回写 meta.json 的 usage_status 与总目录 HTML")
     parser.add_argument("--map-only", action="store_true", help="只为能精确复现的现有终稿补建引文对照表，不写稿或题录")
+    parser.add_argument("--reviewed-source", action="append", default=[], metavar="P001-s2",
+                        help="复核过的变更原段，可重复指定；不能与补表同用")
     parser.add_argument("--verify-doi", action="store_true", help="联网通过 DOI Handle API + Crossref 核验已引用文献 DOI 注册与元数据一致性")
     parser.add_argument("--verify-report", default=None, help="可选：将 --verify-doi 核验结果写入 JSON 报告路径")
     args = parser.parse_args()
@@ -216,6 +270,8 @@ def main() -> int:
     mapped = final and out_path.suffix.lower() == ".md"
     if args.map_only and (not mapped or not out_path.is_file() or args.verify_doi):
         parser.error("--map-only 仅用于 07_final/ 下已存在的 Markdown 终稿，不能同时核验 DOI")
+    if args.reviewed_source and (not mapped or args.map_only):
+        parser.error("--reviewed-source 只适用于正式 Markdown 出稿，不能用于补表")
     text = in_path.read_text(encoding="utf-8-sig")
 
     gaps = GAP_RE.findall(text)
@@ -253,7 +309,7 @@ def main() -> int:
     script_dir = str(Path(__file__).resolve().parent)
     if script_dir not in sys.path:
         sys.path.insert(0, script_dir)
-    from paper_check import check_manuscript, format_apa_inline
+    from paper_check import check_manuscript
 
     locations = {}
     if final:
@@ -274,8 +330,14 @@ def main() -> int:
             print(f"提示：06_draft/ 未见 {'、'.join(missing)}。引用渲染不代表已完成整稿审稿和事实核查。")
 
     id_to_num = {pid: idx + 1 for idx, pid in enumerate(cited_order)}
-    labels = {p: str(n) if args.style == "numeric" else format_apa_inline(p, papers[p])
-              for p, n in id_to_num.items()}
+    if args.style == "numeric":
+        labels = {p: str(n) for p, n in id_to_num.items()}
+    else:
+        try:
+            labels, display_years, sorted_pids = author_year(cited_order, papers)
+        except ValueError as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
     occurrences = []
     delta = 0
 
@@ -311,15 +373,8 @@ def main() -> int:
             num = id_to_num[pid]
             ref_lines.append(f"[{num}] {format_reference_entry(pid, papers[pid])}")
     else:
-        sorted_pids = sorted(
-            cited_order,
-            key=lambda p: (
-                (papers[p].get("authors") or papers[p].get("short_author") or p).lower(),
-                str(papers[p].get("year") or ""),
-            ),
-        )
         for pid in sorted_pids:
-            ref_lines.append(f"- {format_reference_entry(pid, papers[pid])}")
+            ref_lines.append(f"- {format_reference_entry(pid, papers[pid], display_years[pid])}")
 
     final_text = rendered_body + "\n".join(ref_lines) + "\n"
     if mapped:
@@ -332,6 +387,11 @@ def main() -> int:
                 print("ERROR: 指定合稿不能精确复现该终稿，未写入对照表。请核对版本和引用风格。", file=sys.stderr)
                 return 2
         data = citation_map.build(root, in_path, out_path, content, args.style, labels, occurrences, locations)
+        try:
+            citation_map.check_baseline(root, out_path, data, args.map_only, set(args.reviewed_source))
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
         if args.map_only:
             citation_map.save(root, out_path, content, data, map_only=True)
             return 0

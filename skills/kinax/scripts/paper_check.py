@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -17,7 +18,7 @@ GAP = re.compile(
 ANCHOR = r"P\d{3,}(?:-p\d+)?-s\d+"
 CLUSTER = re.compile(rf"\[\s*{ANCHOR}(?:\s*[,;]\s*{ANCHOR})*\s*\]")
 CANDIDATE = re.compile(r"[\[【［]\s*[Pp](?=\s*(?:\d|[Xx]{2}))[^\[\]【】［］\n]*(?:[\]】］]|$)")
-SOURCE_TAG = re.compile(rf"\[({ANCHOR})\]\s*$", re.M)
+SOURCE_TAG = re.compile(rf"\[({ANCHOR})\][ \t]*$")
 LOOSE_ID = re.compile(r"(?<![A-Za-z0-9_])([Pp]\d{3,})((?:-p\d+)?(?:-s\d+)?)(?![A-Za-z0-9_])")
 NUMBERED = re.compile(r"(?<![!\\])\[\s*[1-9]\d*(?:\s*[,，;；、–—-]\s*[1-9]\d*)*\s*\](?!\(|:)")
 INTERVAL = re.compile(r"(?:\bCI|\bIQR|置信区间|四分位距|可信区间)\s*[:：=]?\s*$", re.I)
@@ -28,6 +29,7 @@ REFERENCE = (
     r"\[\s*[Pp]\d+[^\]\n]*\]"
     r"|\[\s*\d+(?:\s*[,;，、\-–—]\s*\d+)*\s*\]"
     r"|\\(?:[A-Za-z]*cite[A-Za-z]*|ref|eqref)\*?(?:\[[^\]\n]*\])*\{[^}\n]+\}"
+    r"|(?<!\d)\d{4}[a-z]{1,2}(?=\s*[,;.)），；])"
 )
 UNIT = (
     r"(?:%|％|‰|百分点|例|天|周|个月|年|小时|分钟|秒|岁|°[CF]|℃|mmHg|bpm|IU"
@@ -129,23 +131,50 @@ def source_tags(root: Path, pid: str, info: dict, locations: dict | None = None)
         raise ValueError(f"{pid} 的 md_file 不在 02_clean_md/ 或非 Markdown")
     text = read(path)
     counts = Counter()
-    previous, line = 0, 1
-    for match in SOURCE_TAG.finditer(text):
+    # Mirror EMA's Source(): blank line or preceding tag starts a new passage.
+    # Hash the text shown to the reader, not the line number or tag.
+    lines = text.split("\n")
+    empty = set()
+    start = 0
+    for line, raw in enumerate(lines, 1):
+        match = SOURCE_TAG.search(raw)
+        if not match:
+            if not raw.strip(" \t"):
+                start = line
+            continue
         tag = match[1]
+        passage = "\n".join(lines[start:line-1] + [raw[:match.start()]]).strip()
+        start = line
+        if tag.split("-", 1)[0] != pid:
+            continue
         counts[tag] += 1
-        if locations is not None and tag.split("-", 1)[0] == pid:
-            line += text.count("\n", previous, match.start())
-            previous = match.start()
-            if counts[tag] == 1:
-                locations[tag] = {"file": path.relative_to(root).as_posix(), "line": line}
+        if not passage:
+            empty.add(tag)
+        if locations is not None:
+            if counts[tag] == 1 and passage:
+                locations[tag] = {"file": path.relative_to(root).as_posix(), "line": line,
+                                  "sha256": hashlib.sha256(passage.encode("utf-8")).hexdigest()}
             else:
                 locations.pop(tag, None)
+    for tag in empty:
+        if counts[tag] == 1:
+            counts[tag] = 0
     return counts
+
+
+def full_author(info: dict) -> str:
+    # A semicolon separates authors in RIS imports. A comma may separate surname and initials.
+    names = [s.strip() for s in (info.get("authors") or "").split(";") if s.strip()]
+    if len(names) < 3:
+        return " & ".join(names)
+    return ", ".join(names[:-1]) + ", & " + names[-1]
 
 
 def format_apa_inline(pid: str, info: dict) -> str:
     short_author = (info.get("short_author") or info.get("authors") or pid).strip()
-    if "," in short_author and "et al." not in short_author:
+    if ";" in short_author and info.get("authors"):
+        short_author = full_author(info)
+    elif "," in short_author and "et al." not in short_author:
         short_author = short_author.split(",")[0].strip()
     year = str(info.get("year") or "n.d.").strip()
     return f"{short_author}, {year}"
@@ -153,7 +182,12 @@ def format_apa_inline(pid: str, info: dict) -> str:
 
 def unbound_references(text: str, papers: dict) -> list[str]:
     """Find references that would bypass the renderer, even if the same paper is cited correctly elsewhere."""
-    names = {format_apa_inline(pid, info).casefold() for pid, info in papers.items() if isinstance(info, dict)}
+    names = set()
+    for pid, info in papers.items():
+        if isinstance(info, dict):
+            names.add(format_apa_inline(pid, info).casefold())
+            if info.get("authors"):
+                names.add(f"{full_author(info)}, {info.get('year') or 'n.d.'}".casefold())
     errors = []
     for i, line in enumerate(text.splitlines(), 1):
         # Validate bracketed KINAX keys separately. Ignore Markdown link destinations.
@@ -168,7 +202,8 @@ def unbound_references(text: str, papers: dict) -> list[str]:
                     int(n) <= len(papers) for n in re.findall(r"\d+", m[0]) if len(n) <= 9):
                 stray.append(m[0])
         for m in re.finditer(r"\(([^()\n]+)\)", rest):
-            if any(item.strip().casefold() in names for item in m[1].split(";")):
+            parts = (item.strip().casefold() for item in m[1].split(";"))
+            if any(s in names or re.sub(r"(?<=\d{4})[a-z]+$", "", s) in names for s in parts):
                 stray.append(m[0])
         if stray:
             errors.append(f"L{i} 引用未绑定段落：{'、'.join(stray)}。请回读原文，逐处改用 [P001-s2] 等完整锚点。")
@@ -179,6 +214,53 @@ def anchors(root: Path, draft: Path) -> int:
     text = read(root / draft)
     papers = json.loads(read(root / "meta.json"))["papers"]
     return check_manuscript(root, text, papers)
+
+
+def check_sources(root: Path, output: Path) -> int:
+    """Read current evidence without changing a saved map or assuming the draft still exists."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import citation_map
+
+    output = (root / output).resolve()
+    data = citation_map.previous(root, output)
+    if not data:
+        raise ValueError("找不到对应的引文对照表")
+    if data.get("sha256") != hashlib.sha256(output.read_bytes()).hexdigest():
+        print("BLOCK 终稿已变化，不能使用旧引文位置")
+        return 1
+    papers = json.loads(read(root / "meta.json"))["papers"]
+    cited_at = {}
+    for n, row in enumerate(data["citations"], 1):
+        for key in row["keys"]:
+            cited_at.setdefault(key, []).append(f"#{n} L{row['line']}")
+    current = {}
+    failed = {}
+    for pid in sorted({key.split("-")[0] for key in cited_at if "-s" in key}):
+        if not re.fullmatch(r"P\d{3,}", pid) or not isinstance(papers.get(pid), dict):
+            failed[pid] = "题录缺失"
+            continue
+        try:
+            source_tags(root, pid, papers[pid], current)
+        except (OSError, ValueError) as exc:
+            failed[pid] = str(exc)
+    blocked = unknown = 0
+    for key, places in cited_at.items():
+        previous = data["locations"].get(key, {})
+        error = failed.get(key.split("-")[0])
+        if not error and "-s" in key:
+            if key not in current:
+                error = "原段缺失或重复"
+            elif previous.get("sha256") and previous["sha256"] != current[key]["sha256"]:
+                error = "原段内容已变"
+        if error:
+            print(f"BLOCK {key} {error}：{', '.join(places)}")
+            blocked += 1
+        elif not previous.get("sha256") or previous.get("recovered"):
+            unknown += 1
+    if unknown:
+        print(f"REVIEW {unknown} 个来源缺少出稿时的原段版本；补表只能从补表时起比对。")
+    print(f"核对 {len(cited_at)} 个来源，{blocked} 个异常；版本一致不代表论断成立。")
+    return 1 if blocked else 3 if unknown else 0
 
 
 def check_manuscript(root: Path, text: str, papers: dict, locations: dict | None = None) -> int:
@@ -213,7 +295,7 @@ def check_anchors(root: Path, text: str, papers: dict, locations: dict | None = 
                     sources[pid] = source_tags(root, pid, papers[pid], locations)
                 hits = sources[pid][tag]
                 if hits != 1:
-                    errors.append(f"L{i} [{tag}] 对应原文段末标记 {hits} 处，应为 1 处")
+                    errors.append(f"L{i} [{tag}] 对应原文段末标记 {hits} 处，应为 1 处且有正文")
     if not count:
         errors.append("未检测到任何完整的段落锚点")
     for item in errors:
@@ -233,12 +315,24 @@ def main() -> int:
     check = sub.add_parser("anchors", help="核验合稿中的本机段落锚点、原文和未决标记")
     check.add_argument("topic", type=Path)
     check.add_argument("--input", type=Path, default=Path("06_draft/merged.md"))
+    sources = sub.add_parser("sources", help="对照终稿引文表，列出原段变化涉及的引用位置")
+    sources.add_argument("topic", type=Path)
+    sources.add_argument("--output", type=Path, default=Path("07_final/final.md"))
+    submit = sub.add_parser("submission", help="投稿提示：分区核对缩写首现及双语摘要的 n= 和百分数")
+    submit.add_argument("file", type=Path)
+    submit.add_argument("--allow", action="append", default=[], help="该刊允许省略定义的缩写，可重复")
     args = parser.parse_args()
     try:
         if args.command == "compare":
             if args.before.resolve() == args.after.resolve():
                 raise ValueError("请提供两个独立快照，不能用同一路径自比")
             return compare(read(args.before), read(args.after))
+        if args.command == "sources":
+            return check_sources(args.topic.resolve(), args.output)
+        if args.command == "submission":
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            import submission_check
+            return submission_check.inspect(read(args.file), args.allow)
         return anchors(args.topic.resolve(), args.input)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         print(f"ERROR {exc}", file=sys.stderr)

@@ -71,7 +71,12 @@ const Core = (() => {
       const start=starts[line-1]+column-1, parts=unique(keys.map(pid)).map(id=>map.papers?.[id]);
       if(start<end||parts.some(p=>typeof p!=='string'||!p))return null;
       const expected=map.style==='numeric'?'['+parts.join(', ')+']':'('+parts.join('; ')+')';
-      if(label!==expected||keys.some(k=>k.includes('-s')&&!map.locations?.[k]))return null;
+      if(label!==expected||keys.some(k=>{
+        if(!k.includes('-s'))return false;
+        const loc=map.locations?.[k];
+        return !loc||typeof loc!=='object'||Array.isArray(loc)||
+          ('sha256' in loc&&!/^[a-f0-9]{64}$/.test(loc.sha256));
+      }))return null;
       end=start+label.length;
       const kind=keys.some(k=>k.includes('-s'))?'mapped':'paper';
       hits.push({start,end,raw:label,keys:unique(keys),kind,unresolved:[],line});
@@ -83,12 +88,20 @@ const Core = (() => {
     let map;
     try {map=JSON.parse(raw);} catch {map=null;}
     const hits=mappedHits(text,map,file,sha);
-    if(hits)return {hits};
+    if(hits)return {hits,locations:map.locations};
     // Never apply a stale position, or use a different manuscript's draft to fill it.
     const fallback=trace(text,{papers:project.papers});
     for(const h of fallback)if(h.kind==='candidates')h.kind='paper';
     const warning=map?.sha256&&map.sha256!==sha?'稿件与引文对照表版本不符':'引文对照表无法读取或位置不符';
     return {hits:fallback,warning:warning+'，已停用段落绑定。请用同版合稿重新生成对照表。'};
+  }
+  function sourceVersion(locations,block) {
+    const loc=locations?.[block.key];
+    if(!loc)return null;
+    if(!loc.sha256)return {message:'旧表未记录原段版本，请对照出稿时的来源。'};
+    if(loc.sha256!==block.sha)return {changed:true,message:'原段内容已变。下方是当前文本，请重新核对这处引用。'};
+    if(loc.recovered)return {message:'原段与补表时一致，出稿时的版本未知。'};
+    return null;
   }
   function trace(text,project) {
     const {papers}=project, source=body(project.draft||''), visible=body(text);
@@ -222,6 +235,6 @@ const Core = (() => {
     if(x<u.length) {const rest=u.slice(x).join('');push(rest,rest,true);}
     return out;
   }
-  return {citations, trace, outline, diff, paragraphs, pid, canon, unique, body};
+  return {citations, sourceVersion, trace, outline, diff, paragraphs, pid, canon, unique, body};
 })();
 if (typeof module!=='undefined') module.exports=Core;

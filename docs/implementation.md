@@ -22,7 +22,7 @@
 3. **保留位置。** [XML](../skills/kinax/scripts/xml_to_md.py)、[HTML](../skills/kinax/scripts/html_to_md.py)、[MinerU 结果包](../skills/kinax/scripts/mineru_to_md.py)分开处理。[段落锚点](../skills/kinax/scripts/add_anchors.py)把原文与卡片、矩阵、分节稿、合稿关联起来。图表需核对原图、表号和单位。
 4. **核对。** [paper_check.py](../skills/kinax/scripts/paper_check.py) 的 `compare` 读取两个版本，比较数值、单位、引文和措辞；`anchors` 检查文献是否登记、原文标记是否唯一可定位。语义、可比性、证据是否充分由[独立核查与回源裁决](fact-check.md)负责。
 5. **渲染。** [引用渲染](../skills/kinax/scripts/render_citations.py)输出到 `07_final/` 时，直接把待渲染文本交给 `paper_check.py` 的锚点检查函数。通过后生成数字或作者年份引用。用 `06_draft/merged.md` 重新出稿时同步清除已撤下引用的旧 `cited` 状态，保留备注并刷新[文献总目录](../skills/kinax/scripts/render_catalog.py)。对未引反例仍需说明取舍。
-6. **逐处绑定。** 渲染器在每次替换时将正式引文和全部原始锚点交给[引文对照表](../skills/kinax/scripts/citation_map.py)，在 `06_draft/citation_maps/` 下按 `07_final/` 的相对路径生成 HTML 与 JSON。`kinax.citations.v1` 绑定终稿路径和原始文件 SHA-256；行列从 1 开始，去掉 BOM、统一 LF，列按 UTF-16 计。数字引用按显示次序保留各篇对应的段落；作者年份同名也按每处绑定。原文行号指段末标记。
+6. **逐处绑定。** 渲染器在每次替换时将正式引文和全部原始锚点交给[引文对照表](../skills/kinax/scripts/citation_map.py)，在 `06_draft/citation_maps/` 下按 `07_final/` 的相对路径生成 HTML 与 JSON。`kinax.citations.v1` 绑定终稿路径和原始文件 SHA-256；行列从 1 开始，去掉 BOM、统一 LF，列按 UTF-16 计。文内标签、题录和对照表共用同一套作者年份消歧结果。`locations` 中的 `line` 指建表时的段末标记，新增的 `sha256` 对应 EMA 显示的原段（统一 LF，从空行或上一段末标记后取到本标记前，去首尾空白，按 UTF-8 计算）。`recovered: true` 代表仅有补表时的基线。旧表无原段摘要时仍可定位，但不能验证出稿时原文。
 7. **审阅。** EMA 读取当前稿件的表，核对版本、引文文本与位置，失效时停用旧绑定。没有对照表的旧稿仍可按合稿和题录辅助定位。局部修订写成 `request.json`，建议保存在同一任务的 `proposal.txt`。允许参考的材料与允许改动的选区分开，EMA 根据本机记录验证版本、锁定项及选区，作者确认后才写入。详见[交接协议](../skills/kinax/references/ema.md)。
 
 研究内容保存在独立的[课题目录](../skills/kinax/references/workspace.md)。分析计划和学术判断由研究者及其授权的 Agent 负责。公开数据分析与统计合并的脚本按课题设计，分别留在 `08_bioinfo/`、`09_meta/`。独立复核须提供真正隔离的上下文。

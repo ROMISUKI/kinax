@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -12,7 +14,28 @@ internal sealed class Desk : Form
     const string Policy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
     readonly WebView2 view = new WebView2 { Dock=DockStyle.Fill, AllowExternalDrop=false };
     readonly Workspace space = new Workspace();
+    readonly string themeFile = Path.Combine(Program.Data,"theme.txt");
+    // Match the header before WebView2 has painted its first frame.
+    static readonly Dictionary<string,Color> frames = new Dictionary<string,Color> {
+        {"bamboo",Color.White}, {"night",Color.FromArgb(18,19,20)},
+        {"blue",Color.White}, {"pear",Color.FromArgb(251,237,202)}
+    };
+    string theme = "bamboo";
     bool compiling;
+
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+    void PaintFrame(string name)
+    {
+        BackColor = view.DefaultBackgroundColor = frames[name];
+        if (!IsHandleCreated || SystemInformation.HighContrast) return;
+        // Older Windows versions retain their system caption when an attribute is unsupported.
+        int dark = name=="night" ? 1 : 0, color = ColorTranslator.ToWin32(BackColor);
+        if (DwmSetWindowAttribute(Handle,20,ref dark,4)!=0)
+            DwmSetWindowAttribute(Handle,19,ref dark,4);
+        DwmSetWindowAttribute(Handle,35,ref color,4);
+    }
 
     internal Desk()
     {
@@ -22,7 +45,19 @@ internal sealed class Desk : Form
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1440, 910);
         MinimumSize = new Size(760, 540);
-        BackColor = Color.FromArgb(247,248,246);
+        try
+        {
+            var file = new FileInfo(themeFile);
+            if (file.Exists)
+            {
+                string saved = file.Length<=32 ? File.ReadAllText(themeFile).Trim() : "";
+                theme = frames.ContainsKey(saved) ? saved : "";
+            }
+        }
+        catch (IOException) { theme=""; }
+        catch (UnauthorizedAccessException) { theme=""; }
+        PaintFrame(theme=="" ? "bamboo" : theme);
+        HandleCreated += delegate { PaintFrame(theme=="" ? "bamboo" : theme); };
         Controls.Add(view);
         Shown += async delegate {
             try
@@ -49,7 +84,10 @@ internal sealed class Desk : Form
                     else
                     {
                         string type = file.EndsWith(".js") ? "text/javascript" : file.EndsWith(".css") ? "text/css" : "text/html";
-                        e.Response = env.CreateWebResourceResponse(new MemoryStream(Program.Resource(file)), 200, "OK",
+                        byte[] data = Program.Resource(file);
+                        if (file=="index.html")
+                            data = Program.Utf.GetBytes(Program.Utf.GetString(data).Replace("{{theme}}",theme));
+                        e.Response = env.CreateWebResourceResponse(new MemoryStream(data), 200, "OK",
                             "Content-Type: "+type+"; charset=utf-8\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nContent-Security-Policy: "+Policy);
                     }
                 };
@@ -83,6 +121,17 @@ internal sealed class Desk : Form
                 await Task.Yield();
                 using (var dlg = new FolderBrowserDialog { Description="选择学术工作区或单个课题", ShowNewFolderButton=false, SelectedPath=space.Base })
                     value = dlg.ShowDialog(this) == DialogResult.OK ? space.Scan(dlg.SelectedPath) : null;
+            }
+            else if (r.op == "theme")
+            {
+                if (r.text==null || !frames.ContainsKey(r.text)) throw new ArgumentException("未知的阅读主题。");
+                PaintFrame(r.text);
+                if (r.confirmed)
+                {
+                    Workspace.Save(themeFile,r.text);
+                    theme=r.text;
+                }
+                value = true;
             }
             else if (r.op == "copy") { Clipboard.SetText(r.text, TextDataFormat.UnicodeText); value = true; }
             else if (r.op == "license") value = Program.Utf.GetString(Program.Resource("notices"));

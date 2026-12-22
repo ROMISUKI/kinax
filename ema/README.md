@@ -1,3 +1,5 @@
+<img src="icon/dir-c1-unified.svg" width="64" height="64" align="right" alt="">
+
 # EMA · 绘马 — 论文审阅台
 
 制作 / 署名：段小段
@@ -8,7 +10,7 @@ EMA 是 [KINAX](../README.md) 的可选 Windows 桌面工具。左栏选稿和�
 
 **[下载 EMA（EXE）](https://github.com/ROMISUKI/kinax/releases/latest/download/EMA.exe)** · [整套 ZIP 与校验值](https://github.com/ROMISUKI/kinax/releases/latest) · [交给 Agent 的任务规则](../skills/kinax/references/ema.md)
 
-从研笺升级时，先关闭旧版，用 EMA 打开原路径下的课题。原有批注、待处理任务、译文及备份沿用下方数据位置；无需转换文件。
+升级时，先关闭旧版，再用新版 `EMA.exe` 打开原路径下的课题。原有批注、待处理任务、译文及备份沿用下方数据位置；无需转换文件。
 
 运行需要 Windows 10/11 x64、.NET Framework 4.8 和 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。下载 EXE 后直接运行即可。已有 Markdown 或 TeX 文件也可直接拖到 EXE 图标上。
 
@@ -16,13 +18,23 @@ EMA 是 [KINAX](../README.md) 的可选 Windows 桌面工具。左栏选稿和�
 
 1. 把 `EMA.exe` 放在学术工作区或课题根目录，双击即可。也可把目录拖到 EXE 图标，或点右上角「打开目录」。工作区下直接包含多个课题时，用左上角课题名切换。
 2. 优先打开 `07_final/final.md`。可选 `06_draft/merged.md`、分节稿和课题内的 `.tex`。支持 UTF-8（含 BOM）。`Ctrl+F` 查找；`A−`、`A+` 调整字号；`F5` 重新读盘。
-3. 点正文中的绿色引文，在右栏逐个点锚点标签。原文来自 `02_clean_md/Pxxx.md` 或同编号唯一的 `Pxxx_*.md`。点「放大」可并排读完整原文和译文，点「题录」查看作者、期刊与 DOI。
+3. 点正文中带底色的引文，在右栏逐个点锚点标签。原文来自 `02_clean_md/Pxxx.md` 或同编号唯一的 `Pxxx_*.md`。点「放大」可并排读完整原文和译文，点「题录」查看作者、期刊与 DOI。
 
 **同一个 `[1]`，为什么能指向不同段落？** [KINAX 渲染终稿](../docs/fact-check.md#生成正式引用)时为每次出现单独记录位置。打开 `07_final/final.md` 时，EMA 自动读取 `06_draft/citation_maps/final.json`。其他语种和稿件各用自己的表。双击同目录下的 `final.html`，可按原句、引文或锚点搜索，查看终稿位置和原文行号。
 
 右栏显示「引文对照表」时，用的是这次引用绑定的段落。「仅文献」表示只能定位到论文。若稿件版本已变，EMA 会停用旧绑定；请把要保留的修改同步回合稿，再重新渲染。没有表的旧稿和 TeX 仍可用合稿、文后题录和上下文辅助定位；候选段落需要复核。原文是否支持论断仍须阅读判断。
 
+若锚点还在但原段内容已变，右栏会提示并展示当前文字，批量翻译会跳过该段，批注和复核任务也不会把它当作原依据。原文只是换了行号不影响核对。旧表缺少指纹或后来补过表时，右栏会说明能核对到哪个版本。[一次查全稿的原文变化](../docs/fact-check.md#原文重新清洗后)。
+
 **翻译从哪来？** 有匹配的本地译文就即时显示。缺译时可以手动填写，或选「复制本段翻译任务」/「准备本稿缺失译文」，把生成的指令发给正在使用的 Agent。在 EMA 中点右侧刷新。只导出缺译的外文锚点，去重并绑定原文内容指纹；原文变动后不会套用旧译文。批量任务可分批完成，再准备一次会跳过已译段。翻译只供对照。
+
+## 阅读主题
+
+点右上角「主题」，悬停或按方向键预览，点击或按 `Enter` 应用，按 `Esc` 取消。切换时保留阅读位置和正在输入的批注。确认后的选择适用于本机所有课题，重启后继续沿用。
+
+默认的「青竹」是白底青绿。「墨夜」用近黑底和浅绿；「蓝图」用普鲁士蓝侧栏，选中项为白底深蓝字；「梨木」用暖黄纸面、木纹侧栏和朱砂红选中项。
+
+![同一篇示例稿在青竹、墨夜、蓝图和梨木四款主题下的阅读效果](themes.png)
 
 ## 全文数据对照
 
@@ -64,6 +76,7 @@ EMA 是 [KINAX](../README.md) 的可选 Windows 桌面工具。左栏选稿和�
 | `<课题>/.yanjian/zh/` | 内容指纹匹配的 UTF-8 中文译文，可随课题移动 |
 | `%LOCALAPPDATA%\YanJian\projects\` | 按课题路径隔离的批注索引、原稿备份、个人译文缓存及 PDF 预览 |
 | `%LOCALAPPDATA%\YanJian\browser\` | WebView2 运行数据 |
+| `%LOCALAPPDATA%\YanJian\theme.txt` | 阅读主题，仅在确认选择时保存 |
 
 首次创建任务或手填译文时在 `.yanjian/` 放置 Git 忽略规则。任务目录可包含未发表内容；工作区自身的同步设置仍会生效。移动课题后，新路径使用独立批注索引，先处理未完成的批注再挪动目录。
 
@@ -71,7 +84,7 @@ EMA 是 [KINAX](../README.md) 的可选 Windows 桌面工具。左栏选稿和�
 
 项目源码使用 [MIT 许可](../LICENSE)。单文件 EXE 内嵌 WebView2 SDK 所需的三份运行库及许可，在「关于 → 第三方许可」可查看。网页资源内嵌，正常启动不开放 HTTP 服务或调试端口。
 
-源码构建另需 Python 3.10+、Pillow、Node.js、系统 .NET Framework x64 `csc.exe`。将 [Microsoft.Web.WebView2 1.0.4314.35](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4314.35) 的官方 NuGet 包解压后，把目录交给构建脚本。不传路径时使用 `~/.nuget/packages/microsoft.web.webview2/1.0.4314.35`。脚本检查运行库和许可文件的 SHA-256。在本目录执行：
+源码构建另需 Python 3.10+、Pillow、PyMuPDF（`pymupdf`）、Node.js、系统 .NET Framework x64 `csc.exe`。构建脚本用[同一份 SVG](icon/dir-c1-unified.svg) 生成 Windows 多尺寸图标并嵌入阅读台。将 [Microsoft.Web.WebView2 1.0.4314.35](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4314.35) 的官方 NuGet 包解压后，把目录交给构建脚本。不传路径时使用 `~/.nuget/packages/microsoft.web.webview2/1.0.4314.35`。脚本检查运行库和许可文件的 SHA-256。在本目录执行：
 
 ```powershell
 py -3 -B -X utf8 build.py "WebView2 SDK 解压目录"
@@ -80,4 +93,4 @@ node tests/consistency.js
 py -3 -B -X utf8 tests/desktop.py
 ```
 
-构建输出 `dist/EMA.exe` 和 `dist/THIRD-PARTY-NOTICES.txt`。桌面验收另需 Playwright Python、PyMuPDF 与带中文支持的 XeLaTeX；脚本在独立 `yanjian-test-*` 目录中驱动真实 EXE，检查引文对照表、译文更新、局部修订、回滚、保护项、冲突和 PDF 内容。不带课题参数时使用人工测试稿，不调用模型。独立构建时可用 `KINAX_SCRIPTS` 指定配套的 `kinax/scripts` 目录。用 `EMA_TEST_DIR` 指定临时目录，设置 `EMA_V1_EXE` 为旧版 EXE 绝对路径可追加跨版本批注写入与撤销测试。
+构建输出 `dist/EMA.exe` 和 `dist/THIRD-PARTY-NOTICES.txt`。桌面验收另需 Playwright Python 与带中文支持的 XeLaTeX；脚本在独立 `yanjian-test-*` 目录中驱动真实 EXE，检查图标加载、主题预览与记忆、引文对照表、译文更新、局部修订、回滚、保护项、冲突和 PDF 内容。不带课题参数时使用人工测试稿，不调用模型。独立构建时可用 `KINAX_SCRIPTS` 指定配套的 `kinax/scripts` 目录。用 `EMA_TEST_DIR` 指定临时目录，设置 `EMA_V1_EXE` 为旧版 EXE 绝对路径可追加跨版本批注写入与撤销测试。

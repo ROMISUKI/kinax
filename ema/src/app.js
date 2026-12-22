@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const icons={
+  palette:'M12 3a9 9 0 1 0 0 18c2 0 2.6-1.6 1.6-3-1-1.5-.1-3 1.5-3H17c2.5 0 4-1.6 4-4 0-4.5-4.1-8-9-8zM7 12v.4M9.5 8v.4M14 7.5v.4M17 10.5v.4',
   grid:'M3 4h18v16H3zM3 10h18M3 15h18M10 4v16M16 4v16',
   panel:'M3 4h18v16H3z M9 4v16',book:'M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14',
   folder:'M3 8V5h7l2 2h9v3M3 8v11h16l3-9H6l-3 9',refresh:'M20 10a8 8 0 1 0-2 8M20 4v6h-6',
@@ -51,6 +52,73 @@ function toast(text) {
   clearTimeout(timer);$('toast').textContent=text;$('toast').hidden=false;
   timer=setTimeout(()=>$('toast').hidden=true,3200);
 }
+// Preview only changes paint. It must never re-enter a manuscript or dismiss a pending edit.
+function setupThemes() {
+  const names={bamboo:'青竹',night:'墨夜',blue:'蓝图',pear:'梨木'};
+  const root=document.documentElement, trigger=$('theme'), popup=$('themePanel'), options=$('themeOptions');
+  let chosen=root.dataset.theme, previewTimer;
+  if(!Object.hasOwn(names,chosen)){
+    chosen=root.dataset.theme='bamboo';
+    toast('上次的主题设置无法读取，暂用青竹。');
+  }
+  function paintTheme(id,save=false) {
+    clearTimeout(previewTimer);
+    if(!save && root.dataset.theme===id)return;
+    root.dataset.theme=id;
+    call('theme',{text:id,confirmed:save}).catch(e=>toast((save?'主题仅在本次有效：':'标题栏换色失败：')+e.message));
+  }
+  function close(focus=false) {
+    if(popup.hidden)return;
+    popup.hidden=true;trigger.setAttribute('aria-expanded','false');
+    paintTheme(chosen);
+    if(focus)trigger.focus({preventScroll:true});
+  }
+  function mark() {
+    trigger.title='阅读主题 · '+names[chosen];
+    for(const b of options.children)b.setAttribute('aria-pressed',String(b.value===chosen));
+  }
+  for(const [id,name] of Object.entries(names)) {
+    const sample=el('span','sample',el('i'),el('b','','Aa'));
+    sample.dataset.theme=id;sample.setAttribute('aria-hidden','true');
+    const b=btn('',()=>{
+      chosen=id;mark();paintTheme(id,true);close(true);
+    });
+    b.value=id;
+    b.append(sample,el('span','themeName',name,icon('check')));
+    b.onpointerenter=e=>{
+      if(e.pointerType==='touch')return;
+      clearTimeout(previewTimer);
+      previewTimer=setTimeout(()=>paintTheme(id),140);
+    };
+    b.onpointerleave=()=>clearTimeout(previewTimer);
+    b.onfocus=()=>{if(b.matches(':focus-visible'))paintTheme(id);};
+    options.append(b);
+  }
+  mark();
+  trigger.onclick=e=>{
+    if(!popup.hidden){close();return;}
+    popup.hidden=false;trigger.setAttribute('aria-expanded','true');
+    if(!e.detail)options.querySelector('[aria-pressed=true]').focus();
+  };
+  options.onpointerleave=()=>paintTheme(chosen);
+  $('themes').onkeydown=e=>{
+    const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-2,ArrowDown:2}[e.key];
+    if(!step||popup.hidden)return;
+    e.preventDefault();
+    const items=[...options.children];
+    const current=e.target===trigger?items.findIndex(b=>b.value===chosen):items.indexOf(e.target);
+    items[(current+step+items.length)%items.length].focus();
+  };
+  document.addEventListener('pointerdown',e=>{if(!$('themes').contains(e.target))close();});
+  document.addEventListener('focusin',e=>{if(!$('themes').contains(e.target))close();});
+  window.addEventListener('blur',()=>close());
+  document.addEventListener('keydown',e=>{
+    if(popup.hidden)return;
+    if(e.key==='Escape'){e.preventDefault();close(true);}
+    else if(e.key==='F5'||(e.ctrlKey&&e.key.toLowerCase()==='f'))close();
+  });
+}
+setupThemes();
 async function copy(text) { await call('copy',{text});toast('已复制到剪贴板'); }
 function dialog(title,children,actions=[]) {
   $('dialog').classList.remove('wide');
@@ -68,7 +136,7 @@ function jobDialog(job,title='批注已保存',description='把下面的指令�
   dialog(title,[el('p','',description),el('pre','',job.command),box('hint','任务文件仅供交接。EMA 不直接调用模型。')],
     [btn('稍后处理',closeDialog),btn('复制指令',async()=>{await copy(job.command);closeDialog();},'primary','copy')]);
 }
-$('about').onclick=()=>dialog('关于 EMA · 绘马 2.3.0',[
+$('about').onclick=()=>dialog('关于 EMA · 绘马 2.4.0',[
   el('p','',el('strong','','Manuscript Review Desk'),'　制作 / 署名：段小段'),
   el('p','','KINAX 的本地论文审阅台。批注由你写，建议由你取舍。可独立使用，无需配置模型。'),
   el('p','','点击引文，按本稿的引文对照表查看原文。「仅文献」表示该处没有段落锚点。旧稿没有对照表时，候选位置需另核实。可手填译文，也可把缺译段落打包交给 Agent。'),
@@ -153,7 +221,7 @@ async function openDoc(file,scroll=0,index=0) {
   if(file==='06_draft/merged.md')p.draft=data.text;
   if(file==='07_final/final.md')p.final=data.text;
   const resolved=Core.citations(state.doc,p,file,data.sha,data.citationMap);
-  state.hits=resolved.hits;state.mapWarning=resolved.warning;
+  state.hits=resolved.hits;state.mapWarning=resolved.warning;state.locations=resolved.locations;
   state.sections=Core.outline(state.doc);
   $('compareAll').disabled=$('compare').disabled=false;
   state.index=Math.max(0,Math.min(index,state.hits.length-1));
@@ -377,7 +445,7 @@ document.addEventListener('pointerdown',e=>{if(!e.target.closest('#annotate,#com
 $('annotate').onmousedown=e=>e.preventDefault();
 $('annotate').onclick=()=>{if(state.picked && canLeave())compose(state.picked);};
 document.addEventListener('keydown',e=>{
-  if($('dialog').open)return;
+  if(e.defaultPrevented||$('dialog').open)return;
   if(e.key==='F5'){e.preventDefault();workspace('scan',true);}
   if(!$('audit').hidden){if(e.key==='Escape')Audit.back();return;}
   if(e.ctrlKey && e.key.toLowerCase()==='f'){e.preventDefault();$('search').click();}
@@ -405,8 +473,11 @@ $('evidence').onclick=()=>{if(canLeave())return showEvidence(state.index);};
 $('comments').onclick=()=>{if(canLeave())listNotes();};
 const chinese=s=>(s.match(/[\u3400-\u9fff]/g)||[]).length*3>(s.match(/[a-z]/gi)||[]).length;
 async function translate(keys) {
-  const result=await call('translate',{anchors:Core.unique(keys)});
-  const detail=result.missing?`有 ${result.missing} 段缺失或重复，已跳过。`:'';
+  const anchors=Core.unique(keys);
+  const versions=Object.fromEntries(anchors.filter(k=>state.locations?.[k]?.sha256).map(k=>[k,state.locations[k].sha256]));
+  const result=await call('translate',{anchors,versions});
+  const detail=(result.missing?`有 ${result.missing} 段缺失或重复，已跳过。`:'')+
+    (result.changed?`有 ${result.changed} 段原文已变，已跳过。`:'');
   if(!result.count){toast('没有可新增的译文任务。'+detail);return;}
   jobDialog(result.job,`已打包 ${result.count} 段待译原文`,detail+'只收录缺少中文译文的外文段落。复制指令给 Agent，译完后点右栏刷新即可对照。');
 }
@@ -476,6 +547,12 @@ async function showEvidence(index,k=0,follow=false) {
     return;
   }
   const b=matches[0], row=blocks.indexOf(b);
+  const version=Core.sourceVersion(state.locations,b);
+  if(version)panel.append(box(version.changed?'warn':'hint',version.message));
+  if(version?.changed) {
+    panel.append(box('source',box('location',`当前文本 · ${b.filename} : ${b.line}`),excerpt(b.text)));
+    return;
+  }
   const expand=()=>{
     const pair=box('pair',box('',box('eyebrow','原文 · '+key),el('p','',b.text)));
     if(b.zh)pair.append(box('',box('eyebrow','中文译文'),el('p','',b.zh)));
@@ -554,6 +631,8 @@ function contextPicker(pick) {
         for(const key of wanted.filter(k=>Core.pid(k)===id)) {
           const rows=blocks.filter(x=>x.key===key);
           if(rows.length!==1)throw Error('无法唯一找到 '+key+'，请核对或取消该锚点。');
+          if(Core.sourceVersion(state.locations,rows[0])?.changed)
+            throw Error(key+' 原段内容已变，请先回源核实或取消该锚点。');
           evidence[key]=rows[0].text;
         }
       }

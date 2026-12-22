@@ -1,5 +1,13 @@
 # 版本记录
 
+## [v2.4.0 · 原段核对、期刊返修与 EMA 阅读主题](https://github.com/ROMISUKI/kinax/releases/tag/v2.4.0)
+
+- [中英文整稿评阅](docs/academic-review.md)增加可验收的评语示例；[润色](docs/academic-editing.md)用改前改后的实际读法核对语义。收到外审意见后，分开检查回复内容与修订稿落实情况。
+- [研究综合](docs/research-synthesis.md)区分实际阅读范围、局限来源和分歧解释。创新性主张追溯到实际检索边界与最接近的已有工作。
+- [引文核对](docs/fact-check.md)支持同年重名消歧、原段变动定位和补表来源标识。EMA 仅在受影响的段落提示变化。
+- 投稿前可用 `paper_check.py submission` 分区提示缩写首现与双语摘要中的数值差异。
+- [EMA · 绘马](ema/README.md#阅读主题)启用黑白图标，新增青竹、墨夜、蓝图和梨木四款阅读主题。可先预览再应用，记住上次选择。
+
 ## [v2.3.0 · KINAX 引文对照表与 EMA 精确回源](https://github.com/ROMISUKI/kinax/releases/tag/v2.3.0)
 
 - KINAX 渲染正式 Markdown 时逐处保留数字和作者年份引文对应的段落，生成[可搜索的对照表](docs/fact-check.md#生成正式引用)。同版旧稿可用 `--map-only` 补表。
@@ -27,6 +35,6 @@
 - 建课题命令支持 `bioinfo`、`biomed+bioinfo`、`meta`；生信和系统评价分别保存独立进度。
 - Windows 审阅台更名为 **EMA · 绘马**，沿用原课题、批注与译文数据格式。提供独立 Skill 包、单文件 EXE 和整套 Windows 包。
 
-## [v1.0.0 · Research Synthesis 与研笺](https://github.com/ROMISUKI/kinax/releases/tag/v1.0.0)
+## [v1.0.0 · Research Synthesis 与 Windows 论文审阅台](https://github.com/ROMISUKI/kinax/releases/tag/v1.0.0)
 
 首次联合发布科研工作流和 Windows 审阅台。
