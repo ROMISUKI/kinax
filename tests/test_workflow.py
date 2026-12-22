@@ -10,7 +10,7 @@ import zipfile
 from pathlib import Path
 
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[1] / "skills" / "kinax" / "scripts"
 
 
 class WorkflowTest(unittest.TestCase):
@@ -46,6 +46,52 @@ class WorkflowTest(unittest.TestCase):
             status.write_text("已确认大纲", encoding="utf-8")
             self.cli(*args)
             self.assertEqual(status.read_text(encoding="utf-8"), "已确认大纲")
+
+    def test_isolated_analysis_and_resume(self):
+        def init(mode):
+            self.cli("init_topic.py", self.topic, "--title", "研究课题", "--mode", mode)
+
+        init("bioinfo")
+        self.assertEqual({p.name for p in self.topic.iterdir()}, {"08_bioinfo"})
+        anchors = self.topic / "08_bioinfo/bio_anchors.md"
+        self.assertTrue(anchors.is_file())
+        anchors.write_bytes(b"Reviewed dataset")
+        init("biomed+bioinfo")
+        self.assertEqual(anchors.read_bytes(), b"Reviewed dataset")
+        meta = self.topic / "meta.json"
+        self.assertEqual(json.loads(meta.read_text("utf-8"))["mode"], "biomed+bioinfo")
+        draft = self.topic / "06_draft/merged.md"
+        draft.write_bytes(b"Untouched draft")
+        original = meta.read_bytes()
+        init("meta")
+        protocol = self.topic / "09_meta/protocol.md"
+        self.assertTrue(protocol.is_file())
+        protocol.write_bytes(b"Registered protocol")
+        init("meta")
+        self.assertEqual(protocol.read_bytes(), b"Registered protocol")
+        self.assertEqual((meta.read_bytes(), draft.read_bytes()), (original, b"Untouched draft"))
+        for base in ("08_bioinfo", "09_meta"):
+            self.assertTrue((self.topic / base / "audits").is_dir())
+            self.assertIn("Gate 3", (self.topic / base / "STATUS.md").read_text("utf-8"))
+
+    def test_skill_install_upgrade_and_conflicts(self):
+        parent = self.work / "Agent Skills"
+        target = parent / "kinax"
+        cmd = ("setup_kinax.py", "--to", parent)
+        self.cli(*cmd)
+        self.cli(target / "scripts/setup_kinax.py", "--check")
+        local = target / "local-notes.txt"
+        local.write_bytes(b"Keep this local change")
+        self.cli(*cmd, code=1)
+        self.cli(*cmd, "--backup", parent / "other-copy", code=1)
+        self.assertEqual(local.read_bytes(), b"Keep this local change")
+        backup = self.work / "previous"
+        self.cli(*cmd, "--backup", backup)
+        self.assertEqual((backup / local.name).read_bytes(), b"Keep this local change")
+        self.assertFalse(local.exists())
+        self.cli(*cmd, "--backup", backup, code=1)
+        (target / "references/review/en.md").unlink()
+        self.cli(target / "scripts/setup_kinax.py", "--check", code=1)
 
     def test_compare_protected_facts_and_wording(self):
         a, b = self.work / "原稿.md", self.work / "改稿.md"

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>EMA · 绘马 — 论文审阅台</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="core.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <rect width="32" height="32" rx="7" fill="#125b51"/>
+        <path fill="#fffdf4" d="M5 12 16 6l11 6v13H5Z"/>
+        <circle cx="16" cy="11" r="2" fill="#125b51"/>
+        <path stroke="#efb66e" stroke-width="2" stroke-linecap="round" d="M16 11V4"/>
+        <path stroke="#125b51" stroke-width="2" stroke-linecap="round" d="M10 17h12m-12 4h8"/>
+      </svg>
+      <strong>EMA · 绘马</strong>
+    </div>
+    <button id="rail" data-icon="panel" title="展开或收起目录" aria-label="展开或收起目录"></button>
+    <div class="split"></div>
+    <label class="project"><span data-icon="book"></span><span id="topicName">本地课题</span><span data-icon="down"></span><select id="topics" aria-label="切换课题"></select></label>
+    <span class="grow"></span>
+    <button id="folder" data-icon="folder">打开目录</button>
+    <button id="refresh" data-icon="refresh" title="刷新稿件、引文与批注 (F5)" aria-label="刷新稿件、引文与批注"></button>
+    <button id="about" data-icon="help" title="使用说明与关于" aria-label="使用说明与关于"></button>
+  </header>
+  <main>
+    <nav>
+      <div class="navHeading">稿件<span id="docCount"></span></div>
+      <div id="documents"></div>
+      <div class="navHeading tocTitle">文章目录<span id="tocCount"></span></div>
+      <div id="toc"></div>
+      <div class="navFoot"><span data-icon="device"></span><span id="local">本地工作区</span></div>
+    </nav>
+    <section id="center">
+      <div class="tools">
+        <div class="switch"><button id="read" class="on">阅读</button><button id="raw">源码</button></div>
+        <span id="filename" class="muted"></span>
+        <span class="grow"></span>
+        <button id="compile" data-icon="play" hidden>编译预览</button>
+        <button id="search" data-icon="search" title="查找 (Ctrl+F)" aria-label="查找"></button>
+        <button id="smaller" title="减小字号" aria-label="减小字号">A−</button>
+        <button id="larger" title="增大字号" aria-label="增大字号">A+</button>
+      </div>
+      <div id="findBar" hidden>
+        <input id="query" placeholder="查找当前稿件" aria-label="查找当前稿件">
+        <span id="matches"></span>
+        <button id="up" data-icon="up" aria-label="上一个结果"></button>
+        <button id="down" data-icon="down" aria-label="下一个结果"></button>
+        <button id="closeFind" data-icon="close" aria-label="关闭查找"></button>
+      </div>
+      <div id="changed" hidden>磁盘上的文稿已更改，请刷新后重新定位批注。</div>
+      <div id="paper" tabindex="0" aria-label="文稿阅读区">
+        <article id="article" spellcheck="false"></article>
+      </div>
+      <footer><span id="position"></span><span id="summary"></span><span class="grow"></span><span id="percent"></span><div class="progress"><i></i></div></footer>
+    </section>
+    <aside>
+      <div class="tabs">
+        <button class="active" id="evidence" data-icon="quote">原文对照</button>
+        <button id="comments" data-icon="note">批注 <b id="count">0</b></button>
+        <span class="grow"></span>
+        <button id="reload" data-icon="refresh" title="读取新建议和译文" aria-label="读取新建议和译文"></button>
+      </div>
+      <div class="panel" id="panel"></div>
+      <div id="actions"></div>
+    </aside>
+  </main>
+  <button id="annotate" class="primary" data-icon="add" hidden>写批注</button>
+  <div id="toast" role="status" hidden></div>
+  <dialog id="dialog"><div class="dialogHead"><strong id="dialogTitle"></strong><button id="close" data-icon="close" aria-label="关闭"></button></div><div id="dialogBody"></div><div id="dialogActions"></div></dialog>
+</body>
+</html>

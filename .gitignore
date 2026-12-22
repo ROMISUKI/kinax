@@ -51,8 +51,10 @@ STATUS.md
 _scripts/
 *.h5ad
 
-# YanJian: private jobs, translations, builds and local test profiles
+# EMA: private jobs, translations, builds and local test profiles
 .yanjian/
-/yanjian/dist/
+/ema/dist/
+/dist/
+/EMA.exe
 /YanJian.exe
 /THIRD-PARTY-NOTICES.txt
