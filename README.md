@@ -1,4 +1,4 @@
-# Research Synthesis Skill
+# Research Synthesis · 科研写作 Skill 与研笺
 
 这里是段小段~
 
@@ -10,7 +10,13 @@
 
 适用于**专题报告**（`report`）、**学术综述**（`review`）和**生物医疗循证调研**（`biomed` / `biomed+review`）。扩展流程支持**公开 GEO 数据二次分析**（`bioinfo` / `biomed+bioinfo`）及**系统评价与定量 Meta 分析**（`meta`）。已有稿件可直接进入[独立审稿](./references/writing-review.md)或[语言精修](./references/academic-deai-polish.md)。
 
-第一次用可以直接看[安装与快速开始](#安装与快速开始)。想看看我写百篇级综述时怎么分工，可以跳到[段小段的用法](#段小段的用法)。里面藏了不少我踩过坑才想到的小巧思~
+写完稿子，我用配套的 **[研笺](./yanjian/README.md)** 对照原文、划选批注，逐处决定哪些建议写回稿件。两者共用同一个课题文件夹。Skill 可独立使用，研笺也可以单独读稿，不用配置模型。
+
+| 想做什么 | 从这里开始 |
+| --- | --- |
+| 从检索、写作到审稿，使用自己的 Agent | [安装 Skill](#安装与快速开始) · [段小段的用法](#段小段的用法) |
+| 在 Windows 上读稿、查引文、写批注 | [下载研笺 EXE](https://github.com/ROMISUKI/research-synthesis/releases/download/v1.0.0/YanJian.exe) · [使用说明](./yanjian/README.md) |
+| 一次下载 Skill 和研笺 | [Windows x64 整套 ZIP](https://github.com/ROMISUKI/research-synthesis/releases/download/v1.0.0/Research-Synthesis-1.0.0-Windows-x64.zip) · [版本说明与校验值](https://github.com/ROMISUKI/research-synthesis/releases/tag/v1.0.0) |
 
 ---
 
@@ -170,6 +176,16 @@ python3 scripts/paper_check.py anchors "../my_research_topic"
 
 在仓库根目录执行 `python3 -m unittest discover -s tests -v`。测试只使用临时目录中的合成样例，离线检查四种课题模板、改稿差异、XML 和 MinerU ZIP 清洗、原文锚点以及两种引用格式。
 
+### 5. 用研笺审阅稿件（可选）
+
+研笺运行需要 Windows 10/11 x64、.NET Framework 4.8 和 WebView2 Runtime。用整套 ZIP 时，将解压出的 `research-synthesis/` 放进技能目录，`YanJian.exe` 可单独放在工作区。源码仓库里的 [`yanjian/`](./yanjian/README.md) 提供构建与测试说明。
+
+1. 双击 EXE，打开课题目录。点稿件中的引文，对照原文和中文译文。保留 `06_draft/merged.md` 中的段落锚点，方便从正式引文定位到原文。出现多个候选时需逐个核对。
+2. 划选文字、写批注，勾选供参考的材料。例如，只选摘要里的两句话，允许参考整个结果章节。复制任务指令给你使用的 Agent，或在研笺里手动填写建议。
+3. 回到研笺刷新，逐处勾选差异、确认写入。**参考范围可以很大，写入范围只有原选区。** 受检数值、引文等变化会阻断写入。原稿若已被其他编辑器修改，需重新定位。
+
+研笺不内置模型。批注任务与译文保存在课题的 `.yanjian/` 下，本机还会保存索引与备份。外部 Agent 的文件访问权限和数据发送范围由其宿主控制，详见[交接与数据位置](./yanjian/README.md#数据位置)。
+
 ---
 
 ## 仓库目录与脚本速查
@@ -181,6 +197,7 @@ research-synthesis/
 ├── research-keys.env.example            # API 凭证配置模板
 ├── LICENSE                              # MIT License
 ├── tests/test_workflow.py               # 标准库离线集成测试
+├── yanjian/                             # 可选 Windows 审阅台的源码、构建脚本与测试
 ├── assets/
 │   ├── catalog_template.html            # 01_raw/参考文献总目录.html 复用模板
 │   └── pending_checklist_template.html  # 01_raw/待人工下载清单.html 复用模板
@@ -224,4 +241,4 @@ research-synthesis/
 
 ## License
 
-[MIT](./LICENSE)
+本仓库原创代码与文档使用 [MIT](./LICENSE)。研笺 EXE 包含 Microsoft WebView2 SDK 运行库，相关许可见「关于 → 第三方许可」和整套 ZIP 中的 `THIRD-PARTY-NOTICES.txt`。

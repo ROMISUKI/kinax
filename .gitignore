@@ -50,3 +50,9 @@ STATUS.md
 */**/AGENTS.md
 _scripts/
 *.h5ad
+
+# YanJian: private jobs, translations, builds and local test profiles
+.yanjian/
+/yanjian/dist/
+/YanJian.exe
+/THIRD-PARTY-NOTICES.txt
