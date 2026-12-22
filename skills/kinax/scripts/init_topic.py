@@ -53,7 +53,7 @@ MODE_META: dict[str, dict[str, str]] = {
         "stage1_tip": "先在课题 `AGENTS.md` 填清 PICO；优先 PubMed / Europe PMC / Cochrane 指南、Meta、RCT 与大样本队列，记录纳入/排除计数。",
         "stage3_tip": "卡片硬字段必含：研究类型与证据等级、样本量 n 与随访期、干预 vs 对照、效应量（OR/HR/RR/95% CI/p 值）、不良事件、偏倚风险与 COI（原文未提一律填“未报告”）。",
         "stage4_tip": "按临床问题、证据等级与异质性组织大纲，冲突结论优先按样本量、随访期与偏倚风险解释，不按篇数多数决。",
-        "stage5_tip": "严禁把动物/体外实验直接外推为人体临床疗效；严禁把观察性队列相关性写成因果定论；所有 n / 95% CI / p 值逐字核对原文。",
+        "stage5_tip": "严禁把动物/体外实验直接外推为人体临床疗效；严禁把观察性队列相关性写成因果定论；按原文保留样本量、统计量和单位。",
         "stage6_extra": "逐字复核全部统计量与单位、临床外推措辞以及患者去标识化合规；涉及队列/系统综述可对照 STROBE / PRISMA 条目。",
     },
     "biomed+review": {
@@ -133,7 +133,7 @@ def build_status(title: str, mode: str, today: str) -> str:
         "| Stage 4 分类树与大纲（人工确认） | 待开始 | - | - | - |\n"
         "| Stage 5 分节回读精写 | 待开始 | - | - | - |\n"
         "| Stage 5.5 独立整稿审稿 | 待开始 | - | - | 语言、首读/复读、裁决与润色复核见 `06_draft/writing_review.md` |\n"
-        "| Stage 6 冷启动核查与终稿渲染 | 待开始 | - | - | - |\n\n"
+        "| Stage 6 集中回源与内容定稿 | 待开始 | - | - | 移交疑点及复验见 `06_draft/audit_report.md`；排版按委托记录 |\n\n"
         "## 文献筛选漏斗（PRISMA 精简流水）\n\n"
         "| 筛选环节 | 英文数量 | 中文数量 | 合计 | 关键口径 / 主要排除理由分布 |\n"
         "| :--- | :--- | :--- | :--- | :--- |\n"
@@ -187,21 +187,21 @@ def build_matrix(mode: str) -> str:
 def build_outline(title: str) -> str:
     return (
         f"# 写作大纲与缺口分析：{title}\n\n"
+        "## 1. 方向判断\n\n"
         "- **目标读者与核心问题**：\n"
-        "- **拟贡献及比较对象（待证据检验）**：\n\n"
-        "## 1. 分类树 / 结构脉络（Taxonomy）\n\n"
+        "- **拟贡献及比较对象**：\n"
+        "- **关键原文能支持的结论与适用范围**：\n"
+        "- **最强反例或替代解释的影响，是否需要收窄范围或补证**：\n\n"
+        "## 2. 分类树 / 结构脉络（Taxonomy）\n\n"
         "```mermaid\n"
         "flowchart LR\n"
         "    Root[\"核心主题\"] --> A[\"分支 A\"]\n"
         "    Root --> B[\"分支 B\"]\n"
         "```\n\n"
-        "## 2. 共识、分歧与缺失关键文献（Gap Check）\n\n"
+        "## 3. 共识、分歧与缺失关键文献（Gap Check）\n\n"
         "- **主要共识**：\n"
         "- **关键分歧**：\n"
         "- **建议补采的基线/经典文献**：\n\n"
-        "## 3. 魔鬼代言人预检\n\n"
-        "1. 是否存在只挑正面证据（樱桃采摘）的风险？\n"
-        "2. 最强反例或替代解释是什么？\n\n"
         "## 4. 章节写作蓝图（每节绑定必读原文 `paper_id`）\n\n"
         "| 章节 | 核心论点 | 绑定原文 MD (`paper_id`) | 预计篇幅 |\n"
         "| :--- | :--- | :--- | :--- |\n"
@@ -236,7 +236,7 @@ def build_topic_guide(title: str, mode: str) -> str:
         "## 一、目录分工速览\n\n"
         "| 路径 | 放什么 | 维护方式 |\n"
         "| :--- | :--- | :--- |\n"
-        "| `AGENTS.md` / `STATUS.md` | 本课题配置与进度交接表 | 每次新会话/切换工具前先读 |\n"
+        "| `AGENTS.md` / `STATUS.md` | 本课题配置与进度交接表 | 主控接续时先读，独立首读不带入 |\n"
         "| `meta.json` | 全部文献唯一真相源（`P001` 起递增） | `register_papers.py` / `fetch_fulltext.py` |\n"
         "| `01_raw/papers/` | 去重后的正式全文（`P001.xml` / `P001.pdf`） | `fetch_fulltext.py` + `organize_raw.py` |\n"
         "| `01_raw/manual_drop/` | **手动补下的 PDF 投递箱**（直接往里丢） | 丢完跑 `organize_raw.py` 自动改名归位 |\n"
@@ -248,7 +248,7 @@ def build_topic_guide(title: str, mode: str) -> str:
         "| `03_cards/` + `04_matrix.md` | 单篇结构化卡片 + 全局横向对比矩阵 | 主控定 Schema → 分批抽卡 → 统一汇总矩阵 |\n"
         "| `05_outline.md` | 分类树 + 缺口清单 + 章节绑定蓝图 | **★ 唯一强制人工审改关口** |\n"
         "| `06_draft/` | `sec_XX.md`、`merged.md`、`writing_review.md`、`audit_report.md` | 作者分节精写 → 独立整稿审稿 → 另起事实核查 |\n"
-        "| `07_final/` | 替换完正式引用、零修订痕迹的最终成品 | 本地跑 `render_citations.py` 自动渲染 |\n"
+        "| `07_final/` | `final.md` 为带正式引用的内容稿 | `render_citations.py` 渲染；按需另做投稿排版 |\n"
         "| `_scripts/` | 本课题临时脚本（不在根目录散落 `.py`） | 按需存放 |\n\n"
         "---\n\n"
         "## 二、推荐分工（支持单代理执行或多 Agent 并发接力）\n\n"
@@ -282,19 +282,17 @@ def build_topic_guide(title: str, mode: str) -> str:
         "### Stage 4：全局统筹、缺口补采与大纲确认（★ 人工审改关口）\n"
         f"- **本模式要点**：{info['stage4_tip']}\n"
         "- **提示词示例**：\n"
-        "  > 读取 `STATUS.md`、`04_matrix.md` 与必要卡片，按 Stage 4 输出 `05_outline.md`（含 Mermaid 分类树、共识与分歧、缺失关键基线文献清单、魔鬼代言人预检、以及每节绑定 `paper_id` 的写作蓝图）。先不要写正文，等我确认。\n\n"
+        "  > 对照矩阵、关键原文和最强反例，先说明研究问题能回答到哪一步、哪些证据会改变方向。在 `05_outline.md` 写明分类树、分歧、补证选择和每节绑定的 `paper_id`。等我确认大纲再写正文。\n\n"
         "### Stage 5：分节回读原文 MD 精写草稿\n"
         f"- **本模式要点**：{info['stage5_tip']}\n"
         "- **提示词示例（每次写 1~2 节最稳）**：\n"
         "  > 按 `05_outline.md` 和 Stage 5 规则，撰写第 1 节与第 2 节至 `06_draft/sec_01.md`、`sec_02.md`。写每节前必须回读本节绑定的 `02_clean_md/Pxxx.md` 原文，句尾紧跟 `[P001-pY-sZ]` 锚点；原文无法支撑处直接标 `[MATERIAL GAP]`，严禁编造。\n\n"
         "### Stage 5.5：独立整稿审稿（交给主代理，不把整段指令转给首读者）\n"
-        "  > 仅按顺序合并 `06_draft/sec_XX.md` 为 `06_draft/merged.md`。按 `<skill_dir>/references/writing-review.md` 选成稿语言，请独立审稿人首读整稿。先保存读后判断，再提供 `05_outline.md`、`04_matrix.md` 和已有期刊规范、作者样稿。首读、复读与裁决记入 `06_draft/writing_review.md`。无法隔离则标记待独立审稿。实质修改先回源；如需语言精修，按 `academic-deai-polish.md` 另存快照，运行 `python3 \"<skill_dir>/scripts/paper_check.py\" compare \"润色前.md\" \"润色后.md\"`。复核差异并更新分节稿、合稿和 `STATUS.md`。\n\n"
-        "### Stage 6：独立事实核查、主代理裁决与终稿渲染\n"
+        "  > 按顺序合并分节稿为 `06_draft/merged.md`。按 `writing-review.md` 请独立审稿人首读整稿，带齐各语种摘要、图表和附录。先收回读者判断及未读范围，再补 `05_outline.md`、`04_matrix.md`、文献目录、可调阅的原文及已有刊规和样稿。保留两轮原话，在 `06_draft/writing_review.md` 按编号回应，先处理影响主线的问题。无法隔离则标待审。需要润色时另存前后快照，用 `paper_check.py compare` 对照。更新分节稿、合稿和 `STATUS.md`。\n\n"
+        "### Stage 6：集中回源与内容定稿\n"
         f"- **本模式核查重点**：{info['stage6_extra']}\n"
-        "- **第 1 步（冷启动只读核查与主权裁决）**：\n"
-        "  > 另起干净只读上下文，按 `fact-check-rubric.md` 对照 `02_clean_md/`、`meta.json` 和 `04_matrix.md` 逐节核实数值、锚点、外推边界及未引反例；先独立列风险再查移交的事实疑点。主代理亲自回源，记录采纳 / 部分采纳 / 驳回的理由及处理，汇总到 `06_draft/audit_report.md`。\n"
-        "- **第 2 步（改完并清零 `[MATERIAL GAP]` 后渲染终稿）**：\n"
-        "  > 修复并复验成立的 BLOCK 项，清零 `[MATERIAL GAP]`，重新合并最新版 `sec_XX.md` 为 `06_draft/merged.md`。在课题目录执行 `python3 \"<skill_dir>/scripts/paper_check.py\" anchors .`，退出码 0 且回源核查完成后，对同一合稿运行 `render_citations.py` 按 `numeric`（或 `apa`）渲染至 `07_final/final.md`，更新 `STATUS.md`。\n"
+        "  > 主控先接续整稿审稿，另起独立只读核查。按 `fact-check-rubric.md` 先收风险判断，再交带编号的疑点。对照最新版合稿、随稿附件、原文和未引反例，集中核实数字、口径、引文与推断。把逐项决定及修复结果记入 `06_draft/audit_report.md`。只复核改动及关联处；推翻核心答案才重新整稿审读。\n\n"
+        "  > 解决证据缺口后，按 `modules/fact-check.md` 运行 `render_citations.py` 输出 `07_final/final.md`，自动核对锚点。需要 LaTeX 或投稿 PDF 时再按模板排版、编译。更新 `STATUS.md` 记录实际交付。\n"
     )
 
 

@@ -6,14 +6,16 @@
 
 有 EMA 全稿核对记录时，在首轮独立风险清单完成后才读。保留「程序初判、作者判断、回源依据、待办」的区别，未命中和已记录均不能视作通过。单独收到 `.yanjian/jobs/` 的复核任务则只按 [EMA 交接](../references/ema.md)处理。
 
-仅完整课题的主控执行下列收尾步骤。
+完整课题由主控执行下列收尾步骤。若作者已定稿、只委托排版，直接用指定版本做第 4 项。
 
-### Stage 6：冷启动独立核查、父代理主权裁决与终稿渲染
-1. **事实核查与裁决**：按 [fact-check-rubric.md](../references/fact-check-rubric.md) 另起独立只读核查，逐节对照原文和 `04_matrix.md`，复核未引反例。主代理亲自回源，逐项裁决并记入 `06_draft/audit_report.md`。修复经核实成立的 BLOCK 项，清零 `[MATERIAL GAP]`，复验受影响的章节并重新合稿。
-2. **程序核对与引用渲染**：本地运行 `python3 "<skill_dir>/scripts/paper_check.py" anchors "<课题目录>"`。仅退出码 0 且人工或模型回源复核完成后，才对同一份 `06_draft/merged.md` 渲染。若合稿改变须重新核对。
+### Stage 6：集中回源与内容定稿
+1. **接续**：主控从 `06_draft/writing_review.md` 接手。完整课题缺[整稿审稿](academic-review.md)、有漏读或遗漏的主线意见时先补相应部分。无法独立完成则注明待审范围，只交待审稿。已有 `final.md` 时，先把仅在该稿中的作者修改同步回分节稿和合稿，保留出处。
+2. **集中回源**：按[核查协议](../references/fact-check-rubric.md)另起独立只读核查，以修订后的 `06_draft/merged.md` 和随稿附件为准。先收风险清单，再交带原编号的疑点和程序差异。主控回源裁决，在 `06_draft/audit_report.md` 记下处理与复验结果。修复成立的 BLOCK、解决证据缺口，更新分节稿和合稿。后续修改只复核受影响的内容；若推翻核心答案，回到整稿审稿。
+3. **生成内容稿**：对核实过的合稿执行：
    ```bash
    python3 "<skill_dir>/scripts/render_citations.py" "<课题目录>" --input "06_draft/merged.md" --output "07_final/final.md" --style numeric
    ```
-   （`--style` 支持 `numeric` 即 `[1]`，或 `apa` 即 `(Author, Year)`；若存在 `meta.json` 未登记的悬空编号或未清零的 `[MATERIAL GAP]`，脚本直接报错拦截；渲染成功后自动将正文已引文献回写为 `usage_status = "cited"`、提示未交代去向的已抽卡文献，并自动刷新 `01_raw/参考文献总目录.html`。）
-3. **洁净交付**：`07_final/` 中只保留最终正确正文，不夹杂修订说明、核查痕迹或“已删除 X”之类的过程备注；过程变动记入 `STATUS.md` 或 `修改记录.md`。
-4. **按需可选：导出给导师/合作者阅读的 PDF 参考文献包（默认不自动生成）**：若需要把参考文献原文发给导师或审稿人查阅，可在课题 `_scripts/` 临时导出独立目录（不改动 `01_raw/`）：① 读取 `meta.json` 与 `07_final/final.md` 末尾引用序 `[01]`–`[N]`，按入选/未入选分两个子目录；② 原版 PDF 无损复制并重命名为 `[引用号][重要度] Pxxx_年份_第一作者_简短标题.pdf`；③ 仅有 `.xml`/`.html` 的文献先经 `xml_to_md.py` 清洗转干净学术排版 HTML，再调用本机 Chrome/Edge `--headless=new --print-to-pdf` 批量转为可读 PDF；④ 根目录附 UTF-8-BOM Excel 对照表（`.csv`）与可点击打开 PDF 的总目录页（`.html`）。
+   输出到 `07_final/` 时自动核对同一份文本的锚点，无需另跑 `paper_check.py anchors`。`numeric` 生成 `[1]`，`apa` 生成 `(Author, Year)`。旧稿如有差异，备份在 `06_draft/_history/`。按相对路径把随稿图片带到交付目录，核对图表、题录和未引文献去向。过程记录只写入 `STATUS.md` 等工作文件。
+4. **排版按委托交付**：`07_final/final.md` 是带正式引用的 Markdown 内容稿。需要 LaTeX 或投稿 PDF 时，按同版内容与目标模板整理 `.tex`、图片及所需文献库，沿用已有工程。按模板实际编译（如 TeX Live 下 `latexmk -xelatex main.tex`），核对 PDF 的图表、引文和交叉引用后交付。仅排版不重审；若更改论断，回到对应内容处理。
+
+按需另导出参考文献原文包：在课题 `_scripts/` 下按引用序和 `meta.json` 区分入选与未入选，复制原 PDF 或将清洗过的 XML/HTML 排版为 PDF，附 UTF-8-BOM CSV 对照表和可点击的 HTML 目录，保留 `01_raw/` 原件。

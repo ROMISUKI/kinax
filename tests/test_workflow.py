@@ -20,11 +20,14 @@ class WorkflowTest(unittest.TestCase):
         self.work = Path(work.name)
         self.topic = self.work / "合成课题"
 
-    def cli(self, script, *args, code=0):
-        result = subprocess.run(
+    def run_cli(self, script, *args):
+        return subprocess.run(
             [sys.executable, "-I", "-B", "-X", "utf8", SCRIPTS / script, *args],
             cwd=self.work, capture_output=True, encoding="utf-8", timeout=30,
         )
+
+    def cli(self, script, *args, code=0):
+        result = self.run_cli(script, *args)
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         if code == 0:
             self.assertEqual(result.stderr, "")
@@ -163,6 +166,64 @@ class WorkflowTest(unittest.TestCase):
         papers = json.loads(meta.read_text(encoding="utf-8"))["papers"]
         self.assertEqual([p["usage_status"] for p in papers.values()], ["cited", "cited"])
         self.assertTrue((root / "01_raw/参考文献总目录.html").is_file())
+
+    def test_final_render_checks_latest_draft_and_reconciles_removed_citations(self):
+        root = self.topic
+        self.cli("init_topic.py", root, "--title", "两站调查", "--mode", "review")
+        meta = root / "meta.json"
+        catalog = root / "01_raw/参考文献总目录.html"
+        draft = root / "06_draft/merged.md"
+        final = root / "07_final/final.md"
+        records = {
+            "P001": {"title": "Weekdays"},
+            "P002": {"title": "Weekends", "usage_note": "保留周末比较"},
+            "P003": {"title": "Other cities", "usage_status": "appendix", "usage_note": "另表"},
+        }
+        meta.write_text(json.dumps({"papers": records}), encoding="utf-8")
+        for pid in ("P001", "P002"):
+            (root / f"02_clean_md/{pid}.md").write_text(f"Survey [{pid}-s1]\n", encoding="utf-8")
+        main = "工作日 [P001-s1]。"
+        draft.write_text(main + "周末 [P002-s1]。", encoding="utf-8")
+        cmd = ("render_citations.py", root, "--input", draft, "--output", final)
+        message = self.cli(*cmd)
+        self.assertIn("writing_review.md", message)
+        self.assertIn("Weekends", final.read_text("utf-8"))
+        self.cli(*cmd)
+        history = root / "06_draft/_history"
+        self.assertFalse(history.exists())
+        final.write_text(final.read_text("utf-8") + "仅在终稿加入的说明。", encoding="utf-8-sig")
+        original = [p.read_bytes() for p in (final, meta, catalog)]
+        for extra, code in (("[P001-s99]", 1), ("[P001]", 1), ("[待核实]", 1), ("[MATERIAL GAP]", 2)):
+            with self.subTest(extra=extra):
+                draft.write_text(main + extra, encoding="utf-8")
+                self.cli(*cmd, "--allow-gap", code=code)
+                self.assertEqual([p.read_bytes() for p in (final, meta, catalog)], original)
+        preview = root / "06_draft/preview.md"
+        self.cli("render_citations.py", root, "--input", draft, "--output", preview,
+                 "--allow-gap", "--no-update-meta")
+        self.assertIn("[MATERIAL GAP]", preview.read_text("utf-8"))
+        self.assertEqual([p.read_bytes() for p in (final, meta, catalog)], original)
+
+        (root / "02_clean_md/P004.md").write_text("Missing metadata.\n", encoding="utf-8")
+        self.cli("add_anchors.py", root, "--pad", "3")
+        draft.write_text(main + "[P004-s1]", encoding="utf-8")
+        failure = self.run_cli(*cmd)
+        self.assertEqual(failure.returncode, 2, failure.stdout + failure.stderr)
+        self.assertIn("P004", failure.stderr)
+        self.assertEqual(final.read_bytes(), original[0])
+        self.assertFalse(history.exists())
+
+        draft.write_text(main, encoding="utf-8")
+        result = self.run_cli(*cmd)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("P002", result.stderr)
+        self.assertNotIn("Weekends", final.read_text("utf-8"))
+        self.assertEqual([p.read_bytes() for p in history.glob("*.bak")], [original[0]])
+        updated = json.loads(meta.read_text("utf-8"))["papers"]
+        self.assertEqual(updated["P001"]["usage_status"], "cited")
+        self.assertEqual(updated["P002"], records["P002"])
+        self.assertEqual(updated["P003"], records["P003"])
+        self.assertEqual(catalog.read_text("utf-8").count('"usage_key": "cited"'), 1)
 
     def test_mineru_offline_figures_and_tables(self):
         archive = self.work / "P003_mineru.zip"

@@ -130,6 +130,10 @@ def source_tags(root: Path, pid: str, info: dict) -> Counter:
 def anchors(root: Path, draft: Path) -> int:
     text = read(root / draft)
     papers = json.loads(read(root / "meta.json"))["papers"]
+    return check_anchors(root, text, papers)
+
+
+def check_anchors(root: Path, text: str, papers: dict) -> int:
     if not isinstance(papers, dict):
         raise ValueError("meta.json 的 papers 应为对象")
     errors = gaps(text)

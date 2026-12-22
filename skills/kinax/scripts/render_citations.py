@@ -2,7 +2,7 @@
 """Render draft traceability anchors ([P001-p3-s2]) into formal citations & references.
 
 Features:
-- Blocks rendering if unresolved [MATERIAL GAP...] markers remain (unless --allow-gap).
+- Checks source anchors when writing to 07_final/. Only drafts may use --allow-gap.
 - Validates every cited Pxxx exists in meta.json (exits non-zero on dangling citations).
 - Merges adjacent or semicolon-separated anchors into clean clusters:
   - numeric style: [1, 2] + numbered reference list
@@ -197,7 +197,7 @@ def main() -> int:
         default="numeric",
         help="引用风格：numeric ([1]) 或 apa ((Author, Year))",
     )
-    parser.add_argument("--allow-gap", action="store_true", help="允许草稿保留 [MATERIAL GAP]（默认拦截）")
+    parser.add_argument("--allow-gap", action="store_true", help="仅允许 07_final/ 之外的草稿保留 [MATERIAL GAP]")
     parser.add_argument("--ref-heading", default=None, help="自定义参考文献标题（默认按风格自动选择）")
     parser.add_argument("--no-update-meta", action="store_true", help="不回写 meta.json 的 usage_status 与总目录 HTML")
     parser.add_argument("--verify-doi", action="store_true", help="联网通过 DOI Handle API + Crossref 核验已引用文献 DOI 注册与元数据一致性")
@@ -217,20 +217,18 @@ def main() -> int:
         print(f"ERROR: 找不到输入草稿 {in_path}", file=sys.stderr)
         return 1
 
-    out_path = Path(args.output)
-    if not out_path.is_absolute():
-        out_path = (root / out_path).resolve()
-
-    text = in_path.read_text(encoding="utf-8")
+    out_path = (root / args.output).resolve()
+    final = out_path.is_relative_to((root / "07_final").resolve())
+    text = in_path.read_text(encoding="utf-8-sig")
 
     gaps = GAP_RE.findall(text)
-    if gaps and not args.allow_gap:
+    if gaps and (final or not args.allow_gap):
         print(f"ERROR: 检测到 {len(gaps)} 处未解决的 [MATERIAL GAP] 标记，已拦截渲染：", file=sys.stderr)
         for g in gaps:
             print(f"  - {g}", file=sys.stderr)
         return 2
 
-    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta = json.loads(meta_path.read_text(encoding="utf-8-sig"))
     raw_papers: dict = meta.get("papers", {})
     papers: dict[str, dict] = {}
     for k, v in raw_papers.items():
@@ -253,6 +251,29 @@ def main() -> int:
     if dangling:
         print(f"ERROR: 发现 {len(dangling)} 个未在 meta.json 登记的悬空引用编号：{', '.join(dangling)}", file=sys.stderr)
         return 3
+
+    # Isolated Python (-I) does not put sibling scripts on the import path.
+    script_dir = str(Path(__file__).resolve().parent)
+    if script_dir not in sys.path:
+        sys.path.insert(0, script_dir)
+    if final:
+        from paper_check import check_anchors
+
+        try:
+            if check_anchors(root, text, raw_papers):
+                return 1
+        except (OSError, ValueError, TypeError) as exc:
+            print(f"ERROR: 无法核对原文：{exc}", file=sys.stderr)
+            return 2
+        incomplete = [pid for pid in cited_order if papers[pid].get("authors") == "待补全"
+                      or papers[pid].get("title") == f"待补全 ({pid})"]
+        if incomplete:
+            print(f"ERROR: 请先在 meta.json 补全以下题录的作者或标题：{', '.join(incomplete)}", file=sys.stderr)
+            return 2
+        missing = [name for name in ("writing_review.md", "audit_report.md")
+                   if not (root / "06_draft" / name).is_file()]
+        if missing:
+            print(f"提示：06_draft/ 未见 {'、'.join(missing)}。引用渲染不代表已完成整稿审稿和事实核查。")
 
     id_to_num = {pid: idx + 1 for idx, pid in enumerate(cited_order)}
 
@@ -289,6 +310,13 @@ def main() -> int:
 
     final_text = rendered_body + "\n".join(ref_lines) + "\n"
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    # EMA and other editors can change the rendered copy independently of merged.md.
+    if final and out_path.is_file() and out_path.read_text(encoding="utf-8-sig") != final_text:
+        backup = root / "06_draft/_history" / f"{out_path.name}.{time.time_ns()}.bak"
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        with backup.open("xb") as f:
+            f.write(out_path.read_bytes())
+        print(f"已保留原稿：{backup}")
     out_path.write_text(final_text, encoding="utf-8")
 
     uncited = [pid for pid in sorted(papers.keys()) if pid not in id_to_num]
@@ -296,6 +324,7 @@ def main() -> int:
 
     if not args.no_update_meta:
         changed = False
+        full_draft = final and in_path.resolve() == (root / "06_draft/merged.md").resolve()
         for raw_k, rec in raw_papers.items():
             if not isinstance(rec, dict):
                 continue
@@ -306,9 +335,13 @@ def main() -> int:
                     rec["usage_status"] = "cited"
                     changed = True
             else:
-                # Check if paper was included/carded/cleaned yet has no recorded disposition
+                # Only the full manuscript can retire a previous automatic citation.
+                removed = full_draft and rec.get("usage_status") == "cited"
+                if removed:
+                    del rec["usage_status"]
+                    changed = True
                 was_active = (
-                    str(rec.get("screen_status") or "").lower() == "included"
+                    removed or str(rec.get("screen_status") or "").lower() == "included"
                     or bool(rec.get("md_file"))
                     or (root / "03_cards" / f"{norm_k}.md").exists()
                 )
@@ -318,9 +351,6 @@ def main() -> int:
         if changed:
             meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         try:
-            script_dir = Path(__file__).resolve().parent
-            if str(script_dir) not in sys.path:
-                sys.path.insert(0, str(script_dir))
             import render_catalog as rcat  # noqa: E402
 
             cat_path, _ = rcat.render_catalog_html(root, meta)
@@ -328,7 +358,7 @@ def main() -> int:
         except Exception as e:
             print(f"[warn] 刷新参考文献总目录失败：{e}", file=sys.stderr)
 
-    print(f"渲染成功：{out_path}")
+    print(f"引用渲染成功：{out_path}")
     print(f"  - 引用风格：{args.style}")
     print(f"  - 已引用文献：{len(cited_order)} 篇（{', '.join(cited_order) if cited_order else '无'}）")
     if uncited:

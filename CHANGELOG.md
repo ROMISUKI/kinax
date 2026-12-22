@@ -1,5 +1,12 @@
 # 版本记录
 
+## [v2.2.0 · KINAX 整稿审阅与内容定稿](https://github.com/ROMISUKI/kinax/releases/tag/v2.2.0)
+
+- [确认大纲](docs/research-synthesis.md)前，用关键原文、相近工作和反例判断研究问题能回答到哪一步。
+- [独立审稿](docs/academic-review.md)保留两轮原始意见，按编号回应。改稿后集中核查摘要、正文、图表、结论与引文，通常只复验修改涉及的部分。
+- [正式出稿](docs/fact-check.md)时自动检查段落锚点和占位题录，替换旧稿前保留副本。重新渲染合稿时，文献总目录同步撤下已删除的引用。
+- `final.md` 是 Markdown 内容稿。需要 LaTeX 或投稿 PDF 时，按[排版交接](docs/fact-check.md#从内容稿到排版稿)使用目标模板。桌面端沿用 EMA v2.1.0。
+
 ## [v2.1.0 · EMA 全文数据对照](https://github.com/ROMISUKI/kinax/releases/tag/v2.1.0)
 
 - [随文查看、全稿矩阵和逐条复核](ema/README.md#全文数据对照)共用一份清单，支持定位原句、查看来源、调整分组和记录判断。
