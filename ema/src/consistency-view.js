@@ -1,7 +1,7 @@
 'use strict';
 const Audit=(()=>{
-  const desk=$('audit'), filters={all:'全部',review:'需核对',compatible:'数值相容',single:'单处'};
-  let layout='matrix', data, group, item, filter='all', query='', scanId=0, viewId=0, previous;
+  const desk=$('audit'), filters={review:'需核对',all:'全部摘录',context:'其他提示',compatible:'数值相容',single:'单处'};
+  let layout='matrix', data, group, item, filter='review', query='', scanId=0, viewId=0, previous;
   try {if(localStorage.getItem('ema.audit.layout')==='single')layout='single';}
   catch {toast('布局仅在当前窗口有效');}
   function setLayout(value) {
@@ -23,12 +23,12 @@ const Audit=(()=>{
     hide();
     if(data)previous={file:data.file,sha:data.sha,issues:data.groups.filter(g=>g.category==='review')
       .map(g=>({title:g.title,places:g.items.map(r=>[r.part,r.line,r.raw])}))};
-    data=group=item=null;filter='all';query='';
+    data=group=item=null;filter='review';query='';
     $('compareAll').disabled=$('compare').disabled=true;
     if(state.tab==='compare')state.tab='evidence';
   }
   function mark() {
-    if(!group)return;
+    if(!group){paint('metrics',[]);paint('metric',[]);return;}
     paint('metrics',group.items.filter(x=>x!==item).map(x=>rangeAt(x.start,x.end)));
     paint('metric',[rangeAt(item.start,item.end)]);
   }
@@ -60,24 +60,32 @@ const Audit=(()=>{
     g.snapshot=snap;return true;
   }
   function matches(g,q) {
+    if(/^\d+(?:\.\d+)?$/.test(q))return g.items.some(r=>r.raw.match(/\d+(?:\.\d+)?/g)?.includes(q));
+    if(/^[+−-]?(?:\d|\.\d)/.test(q))return g.items.some(r=>r.raw.toLowerCase().includes(q));
     return !q || [g.title,g.label,g.status].some(s=>s.toLowerCase().includes(q)) ||
       g.items.some(r=>[r.raw,r.part,r.quote,r.metadata,...r.refs].some(s=>s.toLowerCase().includes(q)));
   }
+  const results=(key,q='')=>data.groups.filter(g=>(key==='all'||g.category===key)&&matches(g,q));
+  function show(key,q='') {
+    const rows=results(key,q);
+    if(!rows.length&&q)return false;
+    filter=key;query=q;
+    if(!rows.includes(group)){group=rows[0];item=group?.last||group?.initial;}
+    draw();
+    if(desk.hidden)focus();
+    return true;
+  }
   function searchBox() {
     const input=el('input');input.type='search';input.value=query;
-    input.placeholder='指标、数值、出处';input.setAttribute('aria-label','筛选核对项');
+    input.placeholder='查全稿：指标、数值、出处';input.setAttribute('aria-label','筛选核对项');
     function apply() {
       const q=input.value.trim().toLowerCase();
-      const found=data.groups.filter(g=>matches(g,q));
-      if(!found.length){toast('未找到匹配项，请换一个关键词。');input.select();return;}
-      query=q;
-      if(found.includes(group))draw();
-      else choose(found.find(g=>g.category===filter)||found[0]);
+      if(!show(q?'all':'review',q)){toast('未找到匹配项，请换一个关键词。');input.select();}
     }
     input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();apply();}};
     input.oninput=()=>{if(!input.value&&query)apply();};
     return box('row auditSearch',input,small('',apply,'search','查找核对项'),
-      query?small('清除',()=>{query='';draw();}):null);
+      query?small('清除',()=>show('review')):null);
   }
   function choose(g,r=g.last||g.initial) {
     if(!matches(g,query))query='';
@@ -87,16 +95,21 @@ const Audit=(()=>{
   }
   function locate(pick) {
     const r=data.records.find(x=>x.start<pick.start+pick.quote.length&&x.end>pick.start);
-    if(r)return choose(data.groups.find(g=>g.items.includes(r)),r);
+    if(r) {
+      const g=data.groups.find(g=>g.items.includes(r));
+      filter=g.category==='review'?'review':'all';
+      query=filter==='review'?'':r.raw.toLowerCase();
+      return choose(g,r);
+    }
     if(pick.quote.length>300 || pick.quote.includes('\n')){
-      toast('没有匹配值，请缩小到单行内的数值。');draw();return;
+      toast('没有匹配值，请缩小到单行内的数值。');show('review');return;
     }
     const custom={start:pick.start,end:pick.start+pick.quote.length,raw:pick.quote,quote:pick.quote,
       offset:pick.start,part:state.sections.findLast(s=>s.start<=pick.start)?.title||'正文',
       line:state.doc.slice(0,pick.start).split('\n').length,metadata:'手动摘录',refs:[],scope:[],studies:[],
       dimensions:'手动选择',facts:[],alerts:[],questions:[],bounds:[]};
     const g=Consistency.makeGroup([custom],true);
-    data.records.push(custom);data.groups.push(g);choose(g);
+    data.records.push(custom);data.groups.push(g);query=custom.raw.toLowerCase();choose(g);
   }
   function retrySummary() {
     if(previous?.file!==data.file||previous.sha===data.sha||!previous.issues.length)return;
@@ -113,11 +126,12 @@ const Audit=(()=>{
     const ticket=++scanId;
     await version();
     if(ticket!==scanId)return;
+    const resume=state.tab==='compare'&&data;
     getSelection().removeAllRanges();tab('compare');full(all);
     if(!data) {
       const progress=box('hint','读取当前稿件…');
       const host=all?desk:panel;
-      host.replaceChildren(empty('grid','正在整理可核对的数值',progress,btn('取消',()=>showEvidence(state.index),'ghost')));
+      host.replaceChildren(empty('grid','正在查找数值疑点',progress,btn('取消',()=>showEvidence(state.index),'ghost')));
       const iterator=Consistency.scan(Core.body(state.doc),state.hits,state.sections,/\.tex$/i.test(state.file));
       let next;
       do {
@@ -128,15 +142,18 @@ const Audit=(()=>{
         if(!next.done)progress.textContent=`已扫描 ${Math.round(next.value*100)}%`;
       }while(!next.done);
       data={...next.value,sha:state.sha,file:state.project.dir+'/'+state.file};
-      group=data.groups[0];item=group?.initial;retrySummary();
+      data.compared=data.groups.filter(g=>g.items.length>1&&g.items.every(r=>r.bounds.length)).length;
+      retrySummary();
     }
     if(pick)locate(pick);
+    else if(!resume)show('review');
     else {draw();if(!all)focus();}
   }
   function coverage() {
     const unresolved=data.records.filter(r=>r.ambiguous||!r.refs.length).length;
     const rows=[box('hint',state.file+' · '+state.sha.slice(0,12)),
-      el('p','',`正文及图注 ${data.lines} 行，识别 ${data.records.length} 处；${unresolved} 处缺少可直接对应的引文。只核对当前文件，未跨版本合并。`),
+      el('p','',`当前文件识别 ${data.records.length} 处数值，自动匹配 ${data.compared} 组可跨处比较的指标。${unresolved} 处缺少可直接对应的引文。`),
+      el('p','','「需核对」只列算术冲突、跨处差异和成对比例的计算疑点。其他摘录供查找，出处不明不会单独报警。未发现疑点不代表已核实原文。'),
       el('p','','按研究、指标与已识别的组别、时点等条件寻找候选。相容仅指显示数值。请核对未标明的分母、方法、单位、方向和原始来源。'),
       el('p','','参考文献、代码、引文号和常见编号不计为结果。图片内部、复杂表头、外部文件与未展开的 TeX 宏不在核对范围。')];
     for(const [reason,count] of data.omitted)rows.push(box('hint',`${reason} · ${count}`));
@@ -297,9 +314,11 @@ const Audit=(()=>{
   }
   function count() {
     const n=data.groups.filter(g=>g.decision).length;
-    return small(`已记录 ${n} / ${data.groups.length} 项`,()=>copyDecisions().catch(problem),'copy','复制本次判断记录');
+    const b=small(`已记录 ${n} 项`,()=>copyDecisions().catch(problem),'copy','复制本次判断记录');
+    b.disabled=!n;return b;
   }
   function pager(rows,index) {
+    if(rows.length<2)return null;
     const move=step=>choose(rows[(index+rows.length+step)%rows.length]);
     return box('row pager',small('',()=>move(-1),'left','上一项'),el('span','hint',`${index+1} / ${rows.length}`),small('',()=>move(1),'right','下一项'));
   }
@@ -336,29 +355,38 @@ const Audit=(()=>{
     const area=box('auditPage '+(all?layout:'side'));
     host.replaceChildren(area);host.scrollTop=0;
     const scope=small(data.retest?'范围与复验':'核对范围',coverage);
-    if(!group) {
+    if(!data.groups.length) {
       area.append(empty('grid','未识别到可对照的数值','可在正文中划选数值，手动加入对照。',scope));return;
     }
-    const found=query?data.groups.filter(g=>matches(g,query)):data.groups;
-    const rows=filter==='all'?found:found.filter(g=>g.category===filter);
+    const rows=results(filter,query);
     const index=rows.indexOf(group),g=group,r=item;
-    const src=box('auditSource',box('hint','正在核对本地来源…'));
     const pages=pager(rows,index);
+    if(all) {
+      const switcher=box('switch',...['matrix','single'].map(v=>btn(v==='matrix'?'矩阵':'逐条',()=>setLayout(v),layout===v?'on':'',v==='matrix'?'grid':'book')));
+      const tabs=box('auditFilters');
+      for(const [key,label] of Object.entries(filters)) {
+        const n=results(key).length;
+        if(!n&&key!=='review')continue;
+        const b=btn(key==='review'?`${label} ${n}`:label,()=>show(key),filter===key?'on':'');
+        b.setAttribute('aria-pressed',filter===key);tabs.append(b);
+      }
+      const summary=filter!=='review'?'查阅摘录，无需逐项确认':data.compared?`自动跨处对照 ${data.compared} 组`:'仅作局部检查，未匹配到可跨处比较的指标';
+      area.append(box('spread',box('row',el('h2','','全文数据对照'),tabs),box('row',pages,g?switcher:null)),
+        box('spread auditInfo',box('hint',`${state.file} · ${summary}`),box('row',searchBox(),count(),scope)));
+    }
+    if(!g) {
+      if(!all){actions();mark();area.append(scope);}
+      area.append(empty('search','未发现需核对的数值疑点','可在正文划选数字，或搜索全稿摘录。点「核对范围」查看程序能比较哪些内容。',
+        all?btn('浏览全部摘录',()=>show('all'),'ghost'):btn('查找全稿摘录',()=>open(true).catch(problem),'ghost')));
+      return;
+    }
+    const src=box('auditSource',box('hint','正在核对本地来源…'));
     if(!all) {
-      area.append(box('spread',scope,pages),el('h3','',g.title),box('hint',g.label),
+      area.append(box('spread',box('row',filter==='review'?box('hint',`需核对 ${rows.length} 项`):small('返回疑点',()=>show('review')),scope),pages),el('h3','',g.title),box('hint',g.label),
         reasoning(g,r),box('spread',el('strong','','稿件位置'),small('全稿核对',()=>open(true).catch(problem),'grid')),
         positions(g),location(r),src,notes(g),count());
       actions(controls(g));mark();
     } else {
-      const switcher=box('switch',...['matrix','single'].map(v=>btn(v==='matrix'?'矩阵':'逐条',()=>setLayout(v),layout===v?'on':'',v==='matrix'?'grid':'book')));
-      const tabs=box('auditFilters');
-      for(const [key,label] of Object.entries(filters)) {
-        const choices=key==='all'?found:found.filter(x=>x.category===key);
-        const b=btn(`${label} ${choices.length}`,()=>{filter=key;if(choices.includes(group))draw();else choose(choices[0]);},filter===key?'on':'');
-        b.disabled=!choices.length;tabs.append(b);
-      }
-      area.append(box('spread',box('row',el('h2','','全文数据对照'),tabs),box('row',pages,switcher)),
-        box('spread auditInfo',box('hint',`${state.file} · ${data.records.length} 处摘录 · 仅本次会话`),box('row',searchBox(),count(),scope)));
       const start=Math.floor(index/24)*24, subset=rows.slice(start,start+24);
       if(layout==='matrix')area.append(matrix(subset));
       else area.append(box('topicStrip',...subset.map(x=>btn(`${x.title} · ${x.label||'行 '+x.items[0].line}`,()=>choose(x),g===x?'chosen':''))),positions(g));

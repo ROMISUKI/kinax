@@ -75,6 +75,22 @@ internal sealed partial class Workspace
         if (reply.EndsWith("\n") && !n.quote.EndsWith("\n")) reply=reply.Substring(0,reply.Length-1);
         return reply;
     }
+    string CitationMap(string file)
+    {
+        const string prefix="07_final/";
+        if (!file.StartsWith(prefix,StringComparison.OrdinalIgnoreCase) ||
+            !file.EndsWith(".md",StringComparison.OrdinalIgnoreCase)) return null;
+        try
+        {
+            string path=At("06_draft/citation_maps/"+Path.ChangeExtension(file.Substring(prefix.Length),".json"));
+            return File.Exists(path) ? Read(path,10000000) : null;
+        }
+        // An unreadable map disables position binding, not reading the manuscript.
+        catch (IOException) { return ""; }
+        catch (UnauthorizedAccessException) { return ""; }
+        catch (InvalidOperationException) { return ""; }
+        catch (System.Text.DecoderFallbackException) { return ""; }
+    }
     object Review(Request r)
     {
         string file=Document(r);
@@ -91,7 +107,8 @@ internal sealed partial class Workspace
                 command=WriteInstructions.Replace("{path}",At(".yanjian/jobs/"+n.id+"/request.json")),
                 reply=Response(n)
             }).ToArray();
-            return new { text=r.op=="load" ? doc : null, sha, rows };
+            return new { text=r.op=="load" ? doc : null, sha, rows,
+                         citationMap=r.op=="load" ? CitationMap(r.file) : null };
         }
         var entry=notes.SingleOrDefault(n=>n.id==r.id);
         if (r.op=="reject")

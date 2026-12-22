@@ -68,11 +68,11 @@ function jobDialog(job,title='批注已保存',description='把下面的指令�
   dialog(title,[el('p','',description),el('pre','',job.command),box('hint','任务文件仅供交接。EMA 不直接调用模型。')],
     [btn('稍后处理',closeDialog),btn('复制指令',async()=>{await copy(job.command);closeDialog();},'primary','copy')]);
 }
-$('about').onclick=()=>dialog('关于 EMA · 绘马 2.1.0',[
+$('about').onclick=()=>dialog('关于 EMA · 绘马 2.3.0',[
   el('p','',el('strong','','Manuscript Review Desk'),'　制作 / 署名：段小段'),
   el('p','','KINAX 的本地论文审阅台。批注由你写，建议由你取舍。可独立使用，无需配置模型。'),
-  el('p','','点击引文，查看对应原文段落。若有多个候选，先核对句子和文献。可手填译文，也可把缺译段落打包交给 Agent。'),
-  el('p','','划选数值后点「数据对照」，或直接打开「全稿核对」。矩阵和逐条共用同一份清单。判断保留在本次会话，可复制记录。核对不会改稿。'),
+  el('p','','点击引文，按本稿的引文对照表查看原文。「仅文献」表示该处没有段落锚点。旧稿没有对照表时，候选位置需另核实。可手填译文，也可把缺译段落打包交给 Agent。'),
+  el('p','','「全稿核对」默认只列数值疑点。其他数字可划选后点「数据对照」，或在全稿中搜索。矩阵和逐条共用本次会话的判断，离开前可复制记录。核对不会改稿。'),
   el('p','','划选正文，点「写批注」或按 Ctrl+Enter。可指定参考材料、标记审稿意见编号。先看差异再逐处取舍，接受后仅写入当前稿件。'),
   el('p','','只将所选上下文放入任务包。若要限制外部 Agent 访问，把它的工作目录或文件权限限定在该任务目录。'),
   el('p','','Markdown 终稿、合稿和 TeX 是独立文件。若后续会重新渲染，请优先修改上游稿件。TeX 请选择可信的主文件编译，预览使用 XeLaTeX 两遍，关闭 shell-escape。'),
@@ -152,7 +152,8 @@ async function openDoc(file,scroll=0,index=0) {
   state.doc=data.text;state.sha=data.sha;state.rows=data.rows;
   if(file==='06_draft/merged.md')p.draft=data.text;
   if(file==='07_final/final.md')p.final=data.text;
-  state.hits=Core.trace(state.doc,p);
+  const resolved=Core.citations(state.doc,p,file,data.sha,data.citationMap);
+  state.hits=resolved.hits;state.mapWarning=resolved.warning;
   state.sections=Core.outline(state.doc);
   $('compareAll').disabled=$('compare').disabled=false;
   state.index=Math.max(0,Math.min(index,state.hits.length-1));
@@ -252,7 +253,7 @@ function render() {
       prose(row,before,pos+lo,raw);
       const marker=el('span','cite '+h.kind);
       marker.setAttribute('role','button');marker.tabIndex=0;marker.dataset.idx=idx;
-      marker.title=h.keys.join(' · ')||'未匹配到原文';
+      marker.title=(h.kind==='paper'?'仅文献 · ':'')+(h.keys.join(' · ')||'未匹配到原文');
       segment(marker,h.raw,h.start);
       marker.onclick=()=>{if(getSelection().isCollapsed && canLeave())return showEvidence(idx);};
       marker.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();marker.click();}};
@@ -429,6 +430,7 @@ function excerpt(text,limit=440) {
 let selectedKey=0;
 async function showEvidence(index,k=0,follow=false) {
   const token=tab('evidence'), hits=state.hits, hit=hits[index];selectedKey=k;
+  if(state.mapWarning)panel.append(box('warn',state.mapWarning));
   if(!hit) {
     panel.append(empty('quote','点击正文中的引文','支持数字引文、作者年份、LaTeX 引用和原文锚点。划选文字可添加批注。'));return;
   }
@@ -437,16 +439,16 @@ async function showEvidence(index,k=0,follow=false) {
   if(follow)hit.marker?.scrollIntoView({block:'center'});
   const prev=small('',()=>showEvidence((index+hits.length-1)%hits.length,0,true),'left','上一处引文');
   const next=small('',()=>showEvidence((index+1)%hits.length,0,true),'right','下一处引文');
-  const kinds={anchor:'原文锚点',exact:'合稿精确对应',context:'上下文匹配',candidates:'候选段落',weak:'待核对编号',unknown:'未定位',conflict:'文后条目与合稿编号冲突'};
+  const kinds={mapped:'引文对照表 · 第 '+hit.line+' 行',paper:'仅文献',anchor:'原文锚点',exact:'合稿精确对应',context:'上下文匹配',candidates:'候选段落',weak:'待核对编号',unknown:'未定位',conflict:'文后条目与合稿编号冲突'};
   panel.append(box('spread',box('eyebrow',kinds[hit.kind]),box('row',prev,el('span','hint',`${index+1} / ${hits.length}`),next)));
   if(hit.unresolved.length)panel.append(box('warn','无法确认文献：'+hit.unresolved.join('、')));
   if(['candidates','weak'].includes(hit.kind))panel.append(box('warn',hit.kind==='weak'?'当前稿件缺少可核对的参考条目，仅按旧稿推测。请复核文献编号。':'未能唯一对应合稿中的句子。以下是相关文献在合稿中引用过的段落，请核对。'));
   const key=hit.keys[k];
-  const bulk=btn('准备本稿缺失译文',()=>translate(hits.flatMap(h=>h.keys)),'ghost','translate');
-  if(hits.some(h=>h.keys.length))actions(bulk);
+  const anchors=hits.flatMap(h=>h.keys).filter(key=>/-s\d+$/.test(key));
+  if(anchors.length)actions(btn('准备本稿缺失译文',()=>translate(anchors),'ghost','translate'));
   if(!key){panel.append(box('hint','请确认参考文献表、meta.json 和合稿的版本。'));return;}
   const id=Core.pid(key),record=state.project.papers[id]||{};
-  const chips=box('chips',...hit.keys.map((item,i)=>btn(item,()=>showEvidence(index,i),i===k?'active':'')));
+  const chips=box('chips',...hit.keys.map((item,i)=>btn(item+(/-s\d+$/.test(item)?'':' · 仅文献'),()=>showEvidence(index,i),i===k?'active':'')));
   panel.append(chips);chips.children[k].scrollIntoView({block:'nearest'});
   const author=[record.short_author,record.year].filter(Boolean).join(' · ')||id;
   const title=String(record.title||id);
@@ -457,6 +459,10 @@ async function showEvidence(index,k=0,follow=false) {
   meta.firstChild.classList.add('spread');meta.firstChild.append(small('题录',metadata,'book'));
   meta.querySelector('h3').title=title;
   panel.append(meta);
+  if(!/-s\d+$/.test(key)) {
+    panel.append(box('hint','这处引文只定位到文献，没有绑定原文段落。'));
+    return;
+  }
   const blocks=await call('source',{pid:id});
   if(token!==panelVersion)return;
   const matches=blocks.filter(b=>b.key===key);
@@ -506,7 +512,7 @@ function field(target,name,placeholder,rows=0) {
 function contextPicker(pick) {
   const container=box('');
   const {doc,sections,project}=state,end=pick.start+pick.quote.length;
-  const keys=Core.unique(state.hits.filter(h=>h.start<end && h.end>pick.start && ['anchor','exact','context'].includes(h.kind)).flatMap(h=>h.keys));
+  const keys=Core.unique(state.hits.filter(h=>h.start<end && h.end>pick.start && ['mapped','anchor','exact','context'].includes(h.kind)).flatMap(h=>h.keys).filter(k=>/-s\d+$/.test(k)));
   const terms=(project.rules.match(/^[^\n]*(?:术语|缩写|glossary|abbreviations)[^\n]*(?:\n[ \t]{2,}[^\n]+)*/gim)||[]).join('\n');
   const results=sections.filter(h=>/^(?:[第\d.、一二三四五六七八九十章\s]*)(?:研究结果|结果|主要发现|results|findings)(?:\s|$|[：:与])/i.test(h.title));
   const around=checkbox('所在段与前后各一段',true);

@@ -55,6 +55,41 @@ const Core = (() => {
     while(n<a.length && n<b.length && (last?a[a.length-1-n]===b[b.length-1-n]:a[n]===b[n])) n++;
     return n;
   }
+  function mappedHits(text,map,file,sha) {
+    if(map?.schema!=='kinax.citations.v1' || map.document!==file || map.sha256!==sha ||
+       !['numeric','apa'].includes(map.style) || !Array.isArray(map.citations) || !map.citations.length)
+      return null;
+    const lines=text.split('\n'), starts=[];
+    let pos=0, end=0;
+    for(const line of lines){starts.push(pos);pos+=line.length+1;}
+    const hits=[];
+    for(const row of map.citations) {
+      const {line,column,label,keys}=row||{};
+      if(!Number.isInteger(line)||line<1||line>lines.length||!Number.isInteger(column)||column<1||
+         typeof label!=='string'||!label||!lines[line-1].startsWith(label,column-1)||
+         !Array.isArray(keys)||!keys.length||!keys.every(k=>typeof k==='string'&&/^P\d{3,}(?:-p\d+)?-s\d+$|^P\d{3,}$/.test(k)))return null;
+      const start=starts[line-1]+column-1, parts=unique(keys.map(pid)).map(id=>map.papers?.[id]);
+      if(start<end||parts.some(p=>typeof p!=='string'||!p))return null;
+      const expected=map.style==='numeric'?'['+parts.join(', ')+']':'('+parts.join('; ')+')';
+      if(label!==expected||keys.some(k=>k.includes('-s')&&!map.locations?.[k]))return null;
+      end=start+label.length;
+      const kind=keys.some(k=>k.includes('-s'))?'mapped':'paper';
+      hits.push({start,end,raw:label,keys:unique(keys),kind,unresolved:[],line});
+    }
+    return hits;
+  }
+  function citations(text,project,file,sha,raw) {
+    if(raw==null)return {hits:trace(text,project)};
+    let map;
+    try {map=JSON.parse(raw);} catch {map=null;}
+    const hits=mappedHits(text,map,file,sha);
+    if(hits)return {hits};
+    // Never apply a stale position, or use a different manuscript's draft to fill it.
+    const fallback=trace(text,{papers:project.papers});
+    for(const h of fallback)if(h.kind==='candidates')h.kind='paper';
+    const warning=map?.sha256&&map.sha256!==sha?'稿件与引文对照表版本不符':'引文对照表无法读取或位置不符';
+    return {hits:fallback,warning:warning+'，已停用段落绑定。请用同版合稿重新生成对照表。'};
+  }
   function trace(text,project) {
     const {papers}=project, source=body(project.draft||''), visible=body(text);
     const assigned=[], origin=[], names=new Map();
@@ -187,6 +222,6 @@ const Core = (() => {
     if(x<u.length) {const rest=u.slice(x).join('');push(rest,rest,true);}
     return out;
   }
-  return {trace, outline, diff, paragraphs, pid, canon, unique, body};
+  return {citations, trace, outline, diff, paragraphs, pid, canon, unique, body};
 })();
 if (typeof module!=='undefined') module.exports=Core;

@@ -10,6 +10,7 @@
 | `02_clean_md/`、`03_cards/` | 带可定位锚点的原文和结构化卡片 |
 | `04_matrix.md`、`05_outline.md` | 证据矩阵、分类与大纲 |
 | `06_draft/`、`07_final/` | 分节稿、合稿及审稿记录；定稿独立存放 |
+| `06_draft/citation_maps/` | 与各 Markdown 定稿同名的逐处引文对照表（HTML）及 EMA 映射（JSON） |
 | `_scripts/` | 仅本课题适用的临时脚本 |
 
 **多 Agent / 跨工具协作约定（可选进阶用法，单代理亦可全程执行）**：

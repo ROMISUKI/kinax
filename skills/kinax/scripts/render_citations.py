@@ -3,6 +3,7 @@
 
 Features:
 - Checks source anchors when writing to 07_final/. Only drafts may use --allow-gap.
+- Saves per-occurrence HTML and JSON maps in 06_draft/citation_maps/ for final Markdown.
 - Validates every cited Pxxx exists in meta.json (exits non-zero on dangling citations).
 - Merges adjacent or semicolon-separated anchors into clean clusters:
   - numeric style: [1, 2] + numbered reference list
@@ -52,14 +53,6 @@ def format_reference_entry(pid: str, info: dict) -> str:
     if doi_or_url:
         parts.append(doi_or_url)
     return " ".join(parts)
-
-
-def format_apa_inline(pid: str, info: dict) -> str:
-    short_author = (info.get("short_author") or info.get("authors") or pid).strip()
-    if "," in short_author and "et al." not in short_author:
-        short_author = short_author.split(",")[0].strip()
-    year = str(info.get("year") or "n.d.").strip()
-    return f"{short_author}, {year}"
 
 
 def normalize_doi(raw: str) -> str:
@@ -200,6 +193,7 @@ def main() -> int:
     parser.add_argument("--allow-gap", action="store_true", help="仅允许 07_final/ 之外的草稿保留 [MATERIAL GAP]")
     parser.add_argument("--ref-heading", default=None, help="自定义参考文献标题（默认按风格自动选择）")
     parser.add_argument("--no-update-meta", action="store_true", help="不回写 meta.json 的 usage_status 与总目录 HTML")
+    parser.add_argument("--map-only", action="store_true", help="只为能精确复现的现有终稿补建引文对照表，不写稿或题录")
     parser.add_argument("--verify-doi", action="store_true", help="联网通过 DOI Handle API + Crossref 核验已引用文献 DOI 注册与元数据一致性")
     parser.add_argument("--verify-report", default=None, help="可选：将 --verify-doi 核验结果写入 JSON 报告路径")
     args = parser.parse_args()
@@ -219,6 +213,9 @@ def main() -> int:
 
     out_path = (root / args.output).resolve()
     final = out_path.is_relative_to((root / "07_final").resolve())
+    mapped = final and out_path.suffix.lower() == ".md"
+    if args.map_only and (not mapped or not out_path.is_file() or args.verify_doi):
+        parser.error("--map-only 仅用于 07_final/ 下已存在的 Markdown 终稿，不能同时核验 DOI")
     text = in_path.read_text(encoding="utf-8-sig")
 
     gaps = GAP_RE.findall(text)
@@ -256,11 +253,12 @@ def main() -> int:
     script_dir = str(Path(__file__).resolve().parent)
     if script_dir not in sys.path:
         sys.path.insert(0, script_dir)
-    if final:
-        from paper_check import check_anchors
+    from paper_check import check_manuscript, format_apa_inline
 
+    locations = {}
+    if final:
         try:
-            if check_anchors(root, text, raw_papers):
+            if check_manuscript(root, text, raw_papers, locations):
                 return 1
         except (OSError, ValueError, TypeError) as exc:
             print(f"ERROR: 无法核对原文：{exc}", file=sys.stderr)
@@ -276,20 +274,35 @@ def main() -> int:
             print(f"提示：06_draft/ 未见 {'、'.join(missing)}。引用渲染不代表已完成整稿审稿和事实核查。")
 
     id_to_num = {pid: idx + 1 for idx, pid in enumerate(cited_order)}
+    labels = {p: str(n) if args.style == "numeric" else format_apa_inline(p, papers[p])
+              for p, n in id_to_num.items()}
+    occurrences = []
+    delta = 0
 
     def replace_cluster(match: re.Match) -> str:
+        nonlocal delta
         pids: list[str] = []
+        keys = []
         for m in SINGLE_ID_RE.finditer(match.group(0)):
             pid = normalize_id(m.group(1))
             if pid not in pids:
                 pids.append(pid)
+            keys.append(m[0])
         if args.style == "numeric":
-            nums = sorted(id_to_num[p] for p in pids)
-            return "[" + ", ".join(str(n) for n in nums) + "]"
-        items = [format_apa_inline(p, papers[p]) for p in pids]
-        return "(" + "; ".join(items) + ")"
+            pids.sort(key=id_to_num.get)
+            label = "[" + ", ".join(labels[p] for p in pids) + "]"
+        else:
+            label = "(" + "; ".join(labels[p] for p in pids) + ")"
+        if mapped:
+            keys.sort(key=lambda k: pids.index(k.split("-", 1)[0]))
+            occurrences.append((match.start() + delta, label, keys))
+            delta += len(label) - len(match[0])
+        return label
 
     rendered_body = CLUSTER_RE.sub(replace_cluster, text).rstrip()
+    if mapped and (not occurrences or any(key not in locations for _, _, keys in occurrences for key in keys)):
+        print("ERROR: 有正式引文未绑定唯一原文段落，停止写入。", file=sys.stderr)
+        return 1
 
     ref_heading = args.ref_heading or ("## 参考文献" if args.style == "numeric" else "## References")
     ref_lines: list[str] = ["", "", ref_heading, ""]
@@ -309,6 +322,19 @@ def main() -> int:
             ref_lines.append(f"- {format_reference_entry(pid, papers[pid])}")
 
     final_text = rendered_body + "\n".join(ref_lines) + "\n"
+    if mapped:
+        import citation_map
+
+        content = final_text.replace("\n", os.linesep).encode("utf-8")
+        if args.map_only:
+            content = out_path.read_bytes()
+            if content.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n") != final_text:
+                print("ERROR: 指定合稿不能精确复现该终稿，未写入对照表。请核对版本和引用风格。", file=sys.stderr)
+                return 2
+        data = citation_map.build(root, in_path, out_path, content, args.style, labels, occurrences, locations)
+        if args.map_only:
+            citation_map.save(root, out_path, content, data, map_only=True)
+            return 0
     out_path.parent.mkdir(parents=True, exist_ok=True)
     # EMA and other editors can change the rendered copy independently of merged.md.
     if final and out_path.is_file() and out_path.read_text(encoding="utf-8-sig") != final_text:
@@ -317,7 +343,10 @@ def main() -> int:
         with backup.open("xb") as f:
             f.write(out_path.read_bytes())
         print(f"已保留原稿：{backup}")
-    out_path.write_text(final_text, encoding="utf-8")
+    if mapped:
+        citation_map.save(root, out_path, content, data)
+    else:
+        out_path.write_text(final_text, encoding="utf-8")
 
     uncited = [pid for pid in sorted(papers.keys()) if pid not in id_to_num]
     unexplained: list[str] = []

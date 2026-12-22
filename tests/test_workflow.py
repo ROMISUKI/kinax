@@ -1,6 +1,7 @@
 """Offline integration checks. Use only synthetic data in temporary workspaces."""
 
 import base64
+import hashlib
 import json
 import subprocess
 import sys
@@ -46,6 +47,7 @@ class WorkflowTest(unittest.TestCase):
             self.assertNotIn(str(self.work), guide)
             self.assertIn("writing-review.md", guide)
             self.assertIn("paper_check.py", guide)
+            self.assertIn("06_draft/citation_maps/", guide)
             status.write_text("已确认大纲", encoding="utf-8")
             self.cli(*args)
             self.assertEqual(status.read_text(encoding="utf-8"), "已确认大纲")
@@ -166,6 +168,90 @@ class WorkflowTest(unittest.TestCase):
         papers = json.loads(meta.read_text(encoding="utf-8"))["papers"]
         self.assertEqual([p["usage_status"] for p in papers.values()], ["cited", "cited"])
         self.assertTrue((root / "01_raw/参考文献总目录.html").is_file())
+
+    def test_per_occurrence_map_and_read_only_recovery(self):
+        root = self.topic
+        self.cli("init_topic.py", root, "--title", "Bilingual", "--mode", "review")
+        meta = root / "meta.json"
+        meta.write_text(json.dumps({"papers": {
+            "P005": {"title": "One", "authors": "Park", "year": "2025"},
+            "P002": {"title": "Two", "authors": "Park", "year": "2025"},
+        }}), encoding="utf-8")
+        for pid in ["P005", "P002"]:
+            (root / f"02_clean_md/{pid}.md").write_text(
+                f"First [{pid}-s1]\n\nSecond [{pid}-s2]\n", encoding="utf-8")
+        draft = root / "06_draft/en/merged.md"
+        draft.parent.mkdir()
+        draft.write_text("🚲 Same [P005-s2] Same [P005-s1]\n"
+                         "<script>test</script> [P002-s1][P005-s2; P005-s1]\n", encoding="utf-8-sig")
+        before = [p.read_bytes() for p in (meta, draft)]
+        for style in ("numeric", "apa"):
+            out = root / "07_final" / f"{style}.md"
+            cmd = ("render_citations.py", root, "--input", draft, "--output", out, "--style", style)
+            self.cli(*cmd, "--no-update-meta")
+            base = root / "06_draft/citation_maps" / style
+            machine = base.with_suffix(".json")
+            html = base.with_suffix(".html").read_text("utf-8")
+            data = json.loads(machine.read_text("utf-8"))
+            self.assertEqual(data["sha256"], hashlib.sha256(out.read_bytes()).hexdigest())
+            self.assertEqual(data["draft"], "06_draft/en/merged.md")
+            self.assertEqual(data["document"], f"07_final/{style}.md")
+            self.assertEqual(data["locations"]["P005-s2"], {"file": "02_clean_md/P005.md", "line": 3})
+            rows = data["citations"]
+            self.assertEqual([r["keys"] for r in rows[:2]], [["P005-s2"], ["P005-s1"]])
+            self.assertEqual(rows[0]["label"], rows[1]["label"])
+            self.assertEqual(rows[2]["keys"], (["P005-s2", "P005-s1", "P002-s1"] if style == "numeric"
+                                               else ["P002-s1", "P005-s2", "P005-s1"]))
+            self.assertEqual(rows[2]["label"], "[1, 2]" if style == "numeric" else "(Park, 2025; Park, 2025)")
+            self.assertEqual(len(rows), 3)
+            for r in rows:
+                line = out.read_text("utf-8").splitlines()[r["line"]-1].encode("utf-16-le")
+                self.assertTrue(line[2*(r["column"]-1):].decode("utf-16-le").startswith(r["label"]))
+            self.assertNotIn("<script>test</script>", html)
+            self.assertIn("&lt;script&gt;test&lt;/script&gt;", html)
+            self.assertIn("../../02_clean_md/P005.md", html)
+            raw = out.read_text("utf-8").replace("\n", "\r\n").encode("utf-8-sig")
+            out.write_bytes(raw)
+            machine.unlink()
+            self.cli(*cmd, "--map-only")
+            self.assertEqual(out.read_bytes(), raw)
+            original = machine.read_bytes()
+            self.assertEqual(json.loads(original)["sha256"], hashlib.sha256(raw).hexdigest())
+            out.write_bytes(raw + b"Edited")
+            self.cli(*cmd, "--map-only", code=2)
+            self.assertEqual(machine.read_bytes(), original)
+            self.assertEqual(out.read_bytes(), raw + b"Edited")
+        self.assertEqual([p.read_bytes() for p in (meta, draft)], before)
+
+    def test_repeated_paper_cannot_bypass_binding_at_final_render(self):
+        root = self.topic
+        self.cli("init_topic.py", root, "--title", "Repeated citation", "--mode", "review")
+        meta = root / "meta.json"
+        meta.write_text(json.dumps({"papers": {
+            "P007": {"title": "Example paper", "authors": "Lin", "year": "2025"},
+            "P009": {"title": "Another study", "authors": "Jones", "year": "2024"},
+        }}), encoding="utf-8")
+        (root / "02_clean_md/P007.md").write_text("A [P007-s1]\n\nB [P007-s2]\n", encoding="utf-8")
+        draft = root / "06_draft/merged.md"
+        out = root / "07_final/final.md"
+        cmd = ("render_citations.py", root, "--input", draft, "--output", out)
+        first = "P450, TP007, 95% CI [1, 2], n = 100, 60% [60] adults [P007-s1].\n"
+        draft.write_text(first + "Lin (2025) [P007-s2]. ![1](images/P007/plot.png)", encoding="utf-8")
+        self.cli(*cmd)
+        maps = root / "06_draft/citation_maps"
+        saved = [out, maps / "final.json", maps / "final.html", meta, root / "01_raw/参考文献总目录.html"]
+        original = [p.read_bytes() for p in saved]
+        self.assertEqual([c["keys"] for c in json.loads(original[1])["citations"]], [["P007-s1"], ["P007-s2"]])
+        for ref in ("P007", "`P007`", "`P007-s2`", "P007-p4-s2", "[1]", "[1, 2]", "[1–2]",
+                    "(Lin, 2025)", "(Lin, 2025; Jones, 2024)"):
+            with self.subTest(ref=ref):
+                draft.write_text(first + f"| 同一论文{ref} | Finding |", encoding="utf-8")
+                for check in [(*cmd, "--allow-gap", "--no-update-meta"), ("paper_check.py", "anchors", root)]:
+                    result = self.cli(*check, code=1)
+                    self.assertIn("L2", result)
+                    self.assertIn("未绑定段落", result)
+                self.assertEqual([p.read_bytes() for p in saved], original)
+        self.assertFalse((root / "06_draft/_history").exists())
 
     def test_final_render_checks_latest_draft_and_reconciles_removed_citations(self):
         root = self.topic

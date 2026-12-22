@@ -2,16 +2,24 @@
 // Offsets index LF-normalized UTF-16, just like the reader. No DOM or file access.
 const Consistency = (() => {
   const number=String.raw`[+−-]?(?:\d+(?:\.\d+)?|\.\d+)`;
+  const integer=String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)`;
+  const fraction=String.raw`${integer}\s*[/／]\s*${integer}`;
   const pct=String.raw`(?:\\?[%％]|percent\b)`;
-  const unit=String.raw`(?:个百分点|百分点|percentage points?|mg\/dL|mmol\/L|mmHg|分钟|小时|秒|毫克|千克|mL|mg|kg|µg|μg|min(?:utes?)?|hours?|hrs?|h|sec(?:onds?)?|s|人|名|例|颗牙|颗|份|个样本|次|patients?|subjects?|participants?|adults?)(?![a-z])`;
+  const unit=String.raw`(?:个百分点|百分点|percentage points?|[µμm]g\/(?:dL|mL|L|kg)|mmol\/L|mmHg|分钟|小时|秒|毫克|千克|mL|mg|kg|µg|μg|min(?:utes?)?|hours?|hrs?|h|sec(?:onds?)?|s|人|名|例|颗牙|颗|份|个样本|次|patients?|subjects?|participants?|adults?)(?![a-z])`;
+  const calendar=String.raw`(?:周|个月|月|天|年|[- ]?(?:weeks?|months?|days?|years?)\b)`;
+  const span=String.raw`(?:--?|[~～–—]|至|到|\bto\b)`;
+  const period=String.raw`\d+(?:\.\d+)?\s*(?:${span}\s*\d+(?:\.\d+)?\s*)?${calendar}`;
+  const timeLabel=new RegExp(String.raw`(?:第\s*)?${period}|(?:week|day|month|year)\s*\d+`,'gi');
   const tokens=new RegExp([
     String.raw`(?<ci>(?:\d{1,3}\s*${pct}\s*)?(?:\bCI\b|置信区间)\s*[：:=（(\[]?\s*${number}\s*(?:[,，~～–—-]|至|to)\s*${number}[\])）]?)`,
     String.raw`(?<p>(?<![a-z])p(?:[- ]?value|值)?\s*(?:[=<>≤≥]|<=|>=)\s*${number}(?:e[+−-]?\d+)?)`,
     String.raw`(?<effect>(?<![a-z])(?:a?RR|a?OR|a?HR|RD|SMD|MD|AUC|SE|SD|IQR)(?![a-z])\s*(?:[=:：]|为|of|was)?\s*${number}(?:\s*${pct})?)`,
-    String.raw`(?<ratio>\d+\s*[/／]\s*\d+(?:\s*[（(]\s*${number}\s*${pct}\s*[）)])?)`,
-    String.raw`(?<reverse>${number}\s*${pct}\s*[（(]\s*\d+\s*[/／]\s*\d+\s*[）)])`,
-    String.raw`(?<sample>(?<![a-z])n\s*[=＝:：]\s*\d+\s*(?:人|例|名)?)`,
-    String.raw`(?<value>${number}\s*(?:${pct}|${unit}))`,
+    String.raw`(?<ratio>${fraction}(?:\s*[（(\[]\s*${number}\s*${pct}\s*[）)\]])?)`,
+    String.raw`(?<reverse>${number}\s*${pct}\s*[（(\[]\s*${fraction}\s*[）)\]])`,
+    String.raw`(?<sample>(?<![a-z])n\s*[=＝:：]\s*${integer}(?:\s*(?:人|例|名))?)`,
+    String.raw`(?<range>(?<low>${number})\s*(?:${pct}\s*)?${span}\s*(?<high>${number})\s*(?<suffix>${pct}|${calendar}|${unit}))`,
+    String.raw`(?<time>${period})`,
+    String.raw`(?<value>(?:\d{1,3}(?:,\d{3})+|${number})\s*(?:${pct}|${unit}))`,
     String.raw`(?<plain>${number})`
   ].join('|'),'gi');
   const quantities={
@@ -48,13 +56,20 @@ const Consistency = (() => {
     const distance=delta<0n?-delta:delta;
     return distance>BigInt(d)?'apart':distance===BigInt(d)?'edge':'overlap';
   }
-  function parse(m,context,header) {
+  function parse(m,before,after,metadata,header) {
     const raw=m[0], kind=Object.keys(m.groups).find(k=>m.groups[k]!==undefined);
     const out={kind,raw,dimensions:'',bounds:[],facts:[],alerts:[],questions:[]};
-    const stat=raw.replace(/−/g,'-'), value=stat.match(new RegExp(number))[0];
+    if(kind==='range') {
+      const {low,high,suffix}=m.groups;
+      out.dimensions=/[%％]|^percent$/i.test(suffix)?'比例范围':new RegExp(calendar,'i').test(suffix)?'时间范围':'数值范围';
+      out.rangeUnit=out.dimensions==='比例范围'?'%':suffix.toLowerCase();
+      out.bounds=[interval(low),interval(high)];
+      out.facts.push('上下限属于同一范围，按一处摘录保留。');
+      return out;
+    }
+    const context=metadata+' '+before+' '+after;
+    const stat=(kind==='ci'?raw:raw.replace(/,/g,'')).replace(/−/g,'-'), value=stat.match(new RegExp(number))[0];
     const unitText=stat.slice(stat.indexOf(value)+value.length).trim().replace(/^\\/,'');
-    const weighted=/(?:加权|调整|校正|估计|人年|人时|生存|累积|重复事件|\b(?:weighted|adjusted|standardized|survival|person-years|recurrent)\b)/i.test(context.replace(/未(?:加权|调整|校正)/g,''));
-    const count=/人(?:数|群|中)|人数|例数|参与者|受试者|名患者|例患者|未加权|按人|原始比例|原始计数|\b(?:participants?|patients?|people|unweighted|raw counts?)\b/i.test(context);
     const add=(key,str,scale=1,exact=false)=>{
       out.dimensions=key;out.value=decimal(str)*scale;
       out.bounds.push(interval(str,'=',scale,exact));
@@ -79,12 +94,19 @@ const Consistency = (() => {
       const type=raw.match(/^[a-z]+/i)[0].toUpperCase();
       add(type+(/[%％]|percent/i.test(raw)?' %':''),value);
     } else if(kind==='ratio'||kind==='reverse') {
-      const [,n,d]=raw.match(/(\d+)\s*[/／]\s*(\d+)/);
+      const [,n,d]=stat.match(/(\d+)\s*[/／]\s*(\d+)/);
       const p=raw.match(new RegExp(`(${number})\\s*${pct}`,'i'))?.[1];
+      // A preceding, separately reported survival percentage need not describe this pair.
+      const local=metadata+' '+before.replace(/^.*[%％][^,，]*[,，]/,'')+' '+after;
+      const weighted=/(?:加权|调整|校正|估计|人年|人时|累积|重复事件|\b(?:weighted|adjusted|standardi[sz]ed|cumulative|Kaplan[-– ]Meier|person-years|recurrent)\b)/i.test(context.replace(/未(?:加权|调整|校正)/g,'')) || /生存|\bsurvival\b/i.test(local);
+      const count=/人(?:数|群|中)|人数|例数|参与者|受试者|名患者|例患者|未加权|按人|原始比例|原始计数|\b(?:participants?|patients?|people|unweighted|raw counts?)\b/i.test(local);
       out.dimensions='比例';
       if(p)add('比例',p);
-      if(weighted || !count) {
-        out.questions.push(weighted?'有加权、调整或特殊计数线索，不按人数直接相除。':'未明确未加权计数口径，需先核实分子和分母。');
+      if(weighted)out.questions.push('有加权、调整或特殊计数线索，不按人数直接相除。');
+      else if(!count) {
+        if(p && +d>0 && +n<=+d && checkFraction(n,d,p)==='apart')
+          out.mismatch=`若按原始计数，${n} ÷ ${d} ≈ ${num(100*Number(n)/Number(d))}%，按所示位数四舍五入得不到 ${p}%。请核对原文是否截位或采用其他口径。`;
+        else out.questions.push('未明确未加权计数口径，需先核实分子和分母。');
       } else if(+d===0)out.alerts.push('分母为零，无法复算。');
       else {
         out.counts=[n,d];
@@ -116,11 +138,11 @@ const Consistency = (() => {
   }
 
   function labels(before,after,extra,record) {
+    if(record.dimensions==='未归组')return {outcome:'',scope:[]};
     const prefix=extra.replace(/ · (?:表?注|Note)\s*[:：.].*$/i,'')+' '+before, text=extra+' '+before+' '+after;
     const group=last(prefix,/(?:[A-Za-z0-9甲乙丙丁一二三四]+|[\u4e00-\u9fff]{1,8})(?<!入|分)组(?!内|成|合|别)|\b(?:group\s+[a-z0-9]+|(?:\w+)\s+(?:group|arm))\b/gi)
       .replace(/^(?:第?[一二三四五六七八九十\d]+周|其中|在|而|与|及|比较|分别|见|按|两组中|结果显示|结果)/,'').trim();
-    const when=last(prefix,/(?:第\s*)?\d+(?:\.\d+)?\s*(?:周|天|个月|年)|(?:week|day|month|year)\s*\d+|\d+\s*(?:weeks?|days?|months?|years?)\b/gi)
-      .replace(/^第/,'').replace(/\s/g,'');
+    const when=last(prefix,timeLabel).replace(/^第/,'').replace(/\s/g,'').toLowerCase();
     const population=last(prefix,/全体(?:入组者|受试者|患者)?|全部(?:入组者|受试者|患者)?|答卷者|应答者|完成者|随访者|亚组|\b(?:ITT|PP|respondents|completers|per.protocol)\b/gi);
     const model=last(text,/未(?:调整|加权|校正)|(?:调整|校正|加权)后?|粗估计|标准化|\b(?:unadjusted|adjusted|weighted|unweighted|crude|pooled)\b/gi);
     const method=last(text,/单侧|双侧|Bonferroni|FDR|Fisher|log.rank|卡方|配对检验|t.test/gi);
@@ -130,15 +152,22 @@ const Consistency = (() => {
     const cleaned=prefix.replace(/按人数计(?:算)?|(?:\d+(?:\.\d+)?\s*[%％]?)|[（(]\s*(?:n|N)\s*[=＝]\s*[)）]/g,' ');
     const outcomes=/(?:[\u4e00-\u9fff]{1,10}(?:率|比例|时长|时间|温度|浓度|水平|评分|发生数|得分|总分|均值|均数|风险|人数|病例数|剂量|体重|血压|含量|直径|长度|质量|速度|距离|成本|效率|频率|个数|样本量)|\b(?:[a-z-]+\s+){0,2}(?:rate|risk|duration|time|score|level|incidence|prevalence|weight|mortality|accuracy|dose|pressure|temperature|count|concentration)\b)/gi;
     let outcome=last(cleaned,outcomes);
-    if(!outcome && /率|时长|比例|风险|人数/.test(after))outcome=after.match(/[\u4e00-\u9fff]{1,7}(?:率|时长|比例|风险|人数)/)?.[0]||'';
+    if(!outcome && dims==='比例')outcome=after.match(/^\s*(?:的)?([\u4e00-\u9fff]{1,7}(?:率|比例|风险))/)?.[1]||'';
     outcome=outcome.replace(/^.*(?:(?<!入|分)组|显示|报告|提示|入组者|受试者|全部|全体|答卷者|周|月|天|其中|平均为|未调整|调整后|未加权|患者的|其|观察到|可见|总体|该项|本研究的|的)(?=.+)/,'')
       .replace(/^(?:(?:the|in|for|and|mean|a|an|group|arm)\s+)+/i,'').trim();
     if(!outcome && /^(?:人数|例数|样本量)$/.test(dims) && /入组|纳入|共计|包括|共|sample size|enrolled|included/i.test(prefix))outcome='纳入';
-    if(!outcome && dims!=='未归组' && !/^(?:比例|人数|例数|次数|样本量|P 值)$/.test(dims)) {
+    if(!outcome && record.kind!=='range' && !/^(?:比例|人数|例数|次数|样本量|P 值)$/.test(dims)) {
       const match=cleaned.match(/([a-z]{3,}|[\u4e00-\u9fff]{2,9})\s*(?:约为|为|达|是|was|is|=|:|：)?\s*$/i);
       if(match)outcome=match[1].replace(/(?:约为|为|达|是)$/,'').replace(/^.*组/,'');
     }
-    const scoped=uniq([study,group,when,population,model,method,change]);
+    if(dims==='时长' && /率$|比例$|风险$|\b(?:rate|risk)$/i.test(outcome))outcome='';
+    const pos=outcome && prefix.lastIndexOf(outcome);
+    if(record.kind==='range') {
+      const adjacent=pos>0 && /^\s*(?:为|约为|was|is|of|ranged from|[=：:])?\s*$/i.test(prefix.slice(pos+outcome.length));
+      if(!adjacent || /^level$/i.test(outcome))return {outcome:'',scope:[]};
+    }
+    const marker=pos>0 && /^[\u4e00-\u9fff]/.test(outcome)?prefix.slice(0,pos).match(/\b([A-Z][A-Z0-9-]*)\s*$/)?.[1]:'';
+    const scoped=uniq([study,group,when,population,model,method,change,marker,record.rangeUnit]);
     return {outcome,scope:scoped};
   }
   function makeGroup(items,manual=false) {
@@ -146,7 +175,7 @@ const Consistency = (() => {
     const differences=[];
     if(manual)questions.push('已手动分组。请确认各处统计口径与可比性。');
     if(items.length>1) {
-      if(items.some(r=>r.dimensions!==first.dimensions || !r.bounds.length))questions.push('统计量或单位未对齐，不能直接比较。');
+      if(items.some(r=>r.dimensions!==first.dimensions || r.rangeUnit!==first.rangeUnit || !r.bounds.length))questions.push('统计量或单位未对齐，不能直接比较。');
       else {
         for(let i=0;i<first.bounds.length;i++) {
           let hi=first,lo=first;
@@ -158,7 +187,8 @@ const Consistency = (() => {
           const overlap=compareBounds(hi.bounds[i],lo.bounds[i]);
           if(overlap==='apart') {
             const gap=first.dimensions==='比例'?`，相差 ${num(Math.abs(hi.value-lo.value))} 个百分点`:'';
-            differences.push(`第 ${lo.line} 行与第 ${hi.line} 行的${first.dimensions}不相容${gap}。先核实两处定义与来源。`);
+            const end=first.bounds.length===2?(i?'上限':'下限'):'';
+            differences.push(`第 ${lo.line} 行与第 ${hi.line} 行的${first.dimensions}${end}不相容${gap}。先核实两处定义与来源。`);
           } else if(overlap==='edge')questions.push('显示精度处于临界点，请查舍入与不等号。');
         }
         const counts=items.filter(r=>r.counts);
@@ -174,11 +204,12 @@ const Consistency = (() => {
         }
       }
     }
-    const status=reasons.length?'算术冲突':differences.length?'跨处差异':questions.length?'待确认':items.length>1?'数值相容':'单处';
-    const category=reasons.length||differences.length||questions.length?'review':items.length>1?'compatible':'single';
-    const title=uniq([first.outcome,first.dimensions]).join(' · ');
-    return {items,title,category,status,manual,details:uniq([...reasons,...differences,...questions]),
-      label:uniq([...first.scope,...first.studies]).join(' · '),initial:items.find(r=>r.alerts.length)||first};
+    const pairs=uniq(items.map(r=>r.mismatch));
+    const status=reasons.length?'算术冲突':differences.length?'跨处差异':pairs.length?'比例疑点':questions.length?'待确认':items.length>1?'数值相容':'单处';
+    const category=reasons.length||differences.length||pairs.length?'review':questions.length?'context':items.length>1?'compatible':'single';
+    const title=first.dimensions==='未归组'?first.raw:uniq([first.outcome,first.dimensions]).join(' · ');
+    return {items,title,category,status,manual,details:uniq([...reasons,...differences,...pairs,...questions]),
+      label:uniq([...first.scope,...first.studies]).join(' · '),initial:items.find(r=>r.alerts.length)||items.find(r=>r.mismatch)||first};
   }
   function group(records) {
     const buckets=new Map(), variants=new Map();
@@ -191,7 +222,17 @@ const Consistency = (() => {
       variants.get(family).add(JSON.stringify(r.scope));
       r.family=family;
     }
-    const groups=[...buckets.values()].map(items=>{
+    // Several values under the same label in one sentence/cell can be a series.
+    // Keep each searchable without losing comparisons between other, unambiguous passages.
+    const place=r=>r.metadata?'row'+r.line:r.offset;
+    const groups=[...buckets.values()].flatMap(items=>{
+      const repeated=new Set(items.filter((r,i)=>i && place(r)===place(items[i-1])).map(place));
+      if(!repeated.size)return [items];
+      const distinct=items.filter(r=>!repeated.has(place(r)));
+      const separate=items.filter(r=>repeated.has(place(r))).map(r=>[r]);
+      if(distinct.length)separate.push(distinct);
+      return separate;
+    }).map(items=>{
       const g=makeGroup(items);
       if(items[0].outcome && variants.get(items[0].family).size>1) {
         g.details.push('另有不同组别、时点或条件的记录，已分开展示。未知条件不自动归并。');
@@ -199,18 +240,18 @@ const Consistency = (() => {
       }
       return g;
     });
-    const order=['算术冲突','跨处差异','待确认','数值相容','口径分列','单处'];
+    const order=['算术冲突','跨处差异','比例疑点','待确认','数值相容','口径分列','单处'];
     return groups.sort((a,b)=>order.indexOf(a.status)-order.indexOf(b.status));
   }
   const mask=s=>s.replace(/./g,' ');
-  const skip=/`[^`\n]+`|!\[[^\]]*\]\([^)]*\)|https?:\/\/[^\s）)]+|10\.\d{4,9}\/[^\s）)]+|\bP\d{3,}(?:-p\d+)?(?:-s\d+)?\b|\[(?:\s*\d+(?:\s*[,，;、–—-]\s*\d+)*\s*)\]|\\(?:label|ref|eqref|tag|includegraphics|[a-z]*cite[a-z]*)\*?(?:\[[^\]]*\])*\{[^}]*\}|\$\$.*?\$\$|(?:表|图|公式|Fig(?:ure)?\.?|Table|Eq\.)\s*\d+(?:\.\d+)*[a-z]?|^\s*(?:\d+\.|[（(]\d+[)）])\s+|\(\d+\)\s*$|(?:研究|队列|study|cohort|group)\s*\d+(?![\d./％%])|\b(?:19|20)\d{2}年?|\d+\s*(?:周|个月|天|年|weeks?|months?|days?|years?)|(?:week|month|day|year)\s*\d+/gi;
+  const skip=/`[^`\n]+`|!\[[^\]]*\]\([^)]*\)|https?:\/\/[^\s）)]+|10\.\d{4,9}\/[^\s）)]+|\bP\d{3,}(?:-p\d+)?(?:-s\d+)?\b|\[(?:\s*\d+(?:\s*[,，;、–—-]\s*\d+)*\s*)\]|\\(?:label|ref|eqref|tag|includegraphics|[a-z]*cite[a-z]*)\*?(?:\[[^\]]*\])*\{[^}]*\}|\$\$.*?\$\$|(?:表|图|公式|Fig(?:ure)?\.?|Table|Eq\.)\s*\d+(?:\.\d+)*[a-z]?|^\s*(?:\d+\.|[（(]\d+[)）])\s+|\(\d+\)\s*$|(?:研究|队列|study|cohort|group)\s*\d+(?![\d./％%])|\b(?:19|20)\d{2}年?|(?:week|month|day|year)\s*\d+/gi;
   const tableCells=line=>[...line.matchAll(/[^|]+/g)].filter((m,i,a)=>m[0].trim()||i>0&&i<a.length-1);
   function* scan(text,hits=[],sections=[],tex=false) {
     let start=0,section='正文',code='',at=0,heading=0,headers=null,caption='',note='',formula=false;
     const records=[], omitted=new Map(), lines=text.split('\n');
     const omit=why=>omitted.set(why,(omitted.get(why)||0)+1);
     let preamble=tex && text.includes('\\begin{document}');
-    function read(fragment,offset,index,part,metadata,localHits,field='') {
+    function read(fragment,offset,index,part,metadata,localHits,field='',row='') {
       let visible=fragment;
       for(const h of localHits) {
         const i=h.start-offset,j=h.end-offset;
@@ -220,18 +261,18 @@ const Consistency = (() => {
       const unknown=/\[\s*\d+(?:\s*[,，;、–—-]\s*\d+)*\s*\]|\\[a-z]*cite[a-z]*\{/i.test(visible);
       visible=visible.replace(skip,mask);
       const refs=uniq(localHits.flatMap(h=>h.keys)), studies=uniq(refs.map(k=>k.split('-')[0]));
-      const ambiguous=unknown||studies.length>1||localHits.some(h=>!['anchor','exact','context'].includes(h.kind)||h.unresolved.length);
+      const ambiguous=unknown||studies.length>1||localHits.some(h=>!['mapped','anchor','exact','context'].includes(h.kind)||h.unresolved.length);
       for(const m of visible.matchAll(tokens)) {
+        if(m.groups.time)continue;
         if(records.length>=limits.records)return;
         const raw=m[0],left=offset+m.index,right=left+raw.length;
         if(raw!==fragment.slice(m.index,m.index+raw.length)) {omit('跨标记表达式未读');continue;}
         if(m.groups.plain && /[a-zA-Z_]/.test(visible[m.index-1]||''))continue;
         const before=fragment.slice(Math.max(0,m.index-120),m.index);
         const after=fragment.slice(m.index+raw.length,m.index+raw.length+90);
-        const context=metadata+' '+before+' '+after;
-        const r=parse(m,context,field);
-        if(ambiguous)r.questions.push('引文涉及多个研究或无法唯一定位，请先选定原文。');
+        const r=parse(m,before,after,metadata,field);
         const tags=labels(before,after,metadata,r);
+        if(row && tags.outcome && row!==tags.outcome && !tags.scope.includes(row))tags.scope.push(row);
         records.push({...r,...tags,start:left,end:right,part,line:index+1,quote:fragment,offset,metadata,
           refs,studies,ambiguous});
       }
@@ -272,10 +313,11 @@ const Consistency = (() => {
         }
         if(!headers||cells.length!==headers.length||/\\\||<[^>]+>/.test(line)){omit('复杂表格行未读');continue;}
         const tab=caption.match(/(?:表|Table)\s*\d+/i)?.[0]||section+' · 表格';
+        const row=cells[0][0].replace(skip,'').replace(/[\[\]*]/g,'').trim();
         for(let j=1;j<cells.length;j++) {
           const cell=cells[j], field=headers[j].match(/(?:[（(]\s*)([%％]|mg|kg|min|h|人|例)\s*[)）]/i)?.[1]||'';
           const metadata=[caption,headers[0]+'：'+cells[0][0].trim(),headers[j],note].filter(Boolean).join(' · ');
-          read(cell[0],pos+cell.index,i,tab,metadata,local,field);
+          read(cell[0],pos+cell.index,i,tab,metadata,local,field,row);
         }
         continue;
       }

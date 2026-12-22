@@ -52,7 +52,7 @@
 
 写作时，划选一个数值就能在侧栏查看同一指标的其他写法。投稿前打开[全稿核对](ema/README.md#全文数据对照)，用矩阵横看摘要、正文与表格，或逐条对读原句和出处。切换布局时，当前位置、勾选的材料与判断都跟着走。
 
-EMA 本身不调用模型。可直接打开 Markdown 或 TeX，在本机阅读和批注。完整的引文回源需要课题中的合稿和带锚点原文。
+EMA 本身不调用模型。可直接打开 Markdown 或 TeX，在本机阅读和批注。KINAX 为每份 Markdown 终稿生成[引文对照表](docs/fact-check.md#生成正式引用)，点击同一文献的不同引用，可分别回到各自绑定的原文段落。
 
 [下载 Windows 版](https://github.com/ROMISUKI/kinax/releases/latest/download/EMA.exe) · [阅读与批注指南](ema/README.md) · [任务交接规则](skills/kinax/references/ema.md)
 

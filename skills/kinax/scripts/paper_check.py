@@ -18,6 +18,9 @@ ANCHOR = r"P\d{3,}(?:-p\d+)?-s\d+"
 CLUSTER = re.compile(rf"\[\s*{ANCHOR}(?:\s*[,;]\s*{ANCHOR})*\s*\]")
 CANDIDATE = re.compile(r"[\[【［]\s*[Pp](?=\s*(?:\d|[Xx]{2}))[^\[\]【】［］\n]*(?:[\]】］]|$)")
 SOURCE_TAG = re.compile(rf"\[({ANCHOR})\]\s*$", re.M)
+LOOSE_ID = re.compile(r"(?<![A-Za-z0-9_])([Pp]\d{3,})((?:-p\d+)?(?:-s\d+)?)(?![A-Za-z0-9_])")
+NUMBERED = re.compile(r"(?<![!\\])\[\s*[1-9]\d*(?:\s*[,，;；、–—-]\s*[1-9]\d*)*\s*\](?!\(|:)")
+INTERVAL = re.compile(r"(?:\bCI|\bIQR|置信区间|四分位距|可信区间)\s*[:：=]?\s*$", re.I)
 
 # Match whole references and quantities first, so a page or citation key cannot
 # be mistaken for a measurement. Preserve case for units and LaTeX keys.
@@ -111,7 +114,7 @@ def compare(before: str, after: str) -> int:
     return 1 if blocks else 3 if review else 0
 
 
-def source_tags(root: Path, pid: str, info: dict) -> Counter:
+def source_tags(root: Path, pid: str, info: dict, locations: dict | None = None) -> Counter:
     folder = (root / "02_clean_md").resolve()
     path = Path(info.get("md_file") or f"{pid}.md")
     if not info.get("md_file") and not (folder / path).exists():
@@ -124,16 +127,72 @@ def source_tags(root: Path, pid: str, info: dict) -> Counter:
     path = path.resolve()
     if not path.is_relative_to(folder) or path.suffix.lower() != ".md":
         raise ValueError(f"{pid} 的 md_file 不在 02_clean_md/ 或非 Markdown")
-    return Counter(SOURCE_TAG.findall(read(path)))
+    text = read(path)
+    counts = Counter()
+    previous, line = 0, 1
+    for match in SOURCE_TAG.finditer(text):
+        tag = match[1]
+        counts[tag] += 1
+        if locations is not None and tag.split("-", 1)[0] == pid:
+            line += text.count("\n", previous, match.start())
+            previous = match.start()
+            if counts[tag] == 1:
+                locations[tag] = {"file": path.relative_to(root).as_posix(), "line": line}
+            else:
+                locations.pop(tag, None)
+    return counts
+
+
+def format_apa_inline(pid: str, info: dict) -> str:
+    short_author = (info.get("short_author") or info.get("authors") or pid).strip()
+    if "," in short_author and "et al." not in short_author:
+        short_author = short_author.split(",")[0].strip()
+    year = str(info.get("year") or "n.d.").strip()
+    return f"{short_author}, {year}"
+
+
+def unbound_references(text: str, papers: dict) -> list[str]:
+    """Find references that would bypass the renderer, even if the same paper is cited correctly elsewhere."""
+    names = {format_apa_inline(pid, info).casefold() for pid, info in papers.items() if isinstance(info, dict)}
+    errors = []
+    for i, line in enumerate(text.splitlines(), 1):
+        # Validate bracketed KINAX keys separately. Ignore Markdown link destinations.
+        rest = CANDIDATE.sub(" ", re.sub(r"\]\([^()\n]*\)", "]()", line))
+        stray = []
+        for m in LOOSE_ID.finditer(rest):
+            if m[2] or m[1].upper() in papers or m[1].upper().startswith("P0") or rest[:m.start()].endswith("`"):
+                stray.append(m[0])
+        for m in NUMBERED.finditer(rest):
+            # Outside the possible bibliography range a bracketed count need not be a citation.
+            if not INTERVAL.search(rest[:m.start()]) and any(
+                    int(n) <= len(papers) for n in re.findall(r"\d+", m[0]) if len(n) <= 9):
+                stray.append(m[0])
+        for m in re.finditer(r"\(([^()\n]+)\)", rest):
+            if any(item.strip().casefold() in names for item in m[1].split(";")):
+                stray.append(m[0])
+        if stray:
+            errors.append(f"L{i} 引用未绑定段落：{'、'.join(stray)}。请回读原文，逐处改用 [P001-s2] 等完整锚点。")
+    return errors
 
 
 def anchors(root: Path, draft: Path) -> int:
     text = read(root / draft)
     papers = json.loads(read(root / "meta.json"))["papers"]
-    return check_anchors(root, text, papers)
+    return check_manuscript(root, text, papers)
 
 
-def check_anchors(root: Path, text: str, papers: dict) -> int:
+def check_manuscript(root: Path, text: str, papers: dict, locations: dict | None = None) -> int:
+    if not isinstance(papers, dict):
+        raise ValueError("meta.json 的 papers 应为对象")
+    errors = unbound_references(text, papers)
+    if errors:
+        for item in errors:
+            print("BLOCK", item)
+        return 1
+    return check_anchors(root, text, papers, locations)
+
+
+def check_anchors(root: Path, text: str, papers: dict, locations: dict | None = None) -> int:
     if not isinstance(papers, dict):
         raise ValueError("meta.json 的 papers 应为对象")
     errors = gaps(text)
@@ -151,7 +210,7 @@ def check_anchors(root: Path, text: str, papers: dict) -> int:
                     errors.append(f"L{i} 未登记：{pid}")
                     continue
                 if pid not in sources:
-                    sources[pid] = source_tags(root, pid, papers[pid])
+                    sources[pid] = source_tags(root, pid, papers[pid], locations)
                 hits = sources[pid][tag]
                 if hits != 1:
                     errors.append(f"L{i} [{tag}] 对应原文段末标记 {hits} 处，应为 1 处")

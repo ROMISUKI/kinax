@@ -176,7 +176,7 @@ def check_review(folder,profile):
         source.write_bytes(raw)
         p.locator('#about').click()
         assert '段小段' in p.locator('dialog').inner_text()
-        assert 'EMA · 绘马' in p.title() and 'EMA · 绘马 2.1.0' in p.locator('dialog').inner_text()
+        assert 'EMA · 绘马' in p.title() and 'EMA · 绘马 2.3.0' in p.locator('dialog').inner_text()
         assert p.locator('.brand').inner_text() == 'EMA · 绘马'
         click('第三方许可')
         p.get_by_text('Microsoft WebView2',exact=True).wait_for()
@@ -313,6 +313,8 @@ def check_consistency(folder,profile):
         assert p.locator('.auditPositions button').count()==3
         p.locator('#compareAll').click()
         p.locator('.auditMatrix .chosen').wait_for()
+        assert p.locator('.auditFilters .on').inner_text()=='需核对 2'
+        assert p.locator('.auditMatrix tbody tr').count()==2
         assert p.locator('.auditMatrix .chosen').inner_text()=='24/120（25.0%）'
         p.locator('.auditFilters button').filter(has_text='需核对').click()
         click('展开译文')
@@ -341,7 +343,9 @@ def check_consistency(folder,profile):
         assert '需核对' in p.locator('.auditFilters .on').inner_text()
         p.get_by_text('受试者为成年人。',exact=True).wait_for()
         click('复核材料 · 2')
+        p.locator('dialog[open] .materials').wait_for()
         assert p.locator('.materials input:checked').count()==2
+        assert p.locator('.materials input').evaluate_all('boxes=>boxes.map(b=>b.checked)')==[True,False,True,False]
         click('返回')
         res=request.with_name('assessment.json')
         answer={'issue':payload['issue'],'evidence':['E1','E2'],'explanation':'仅供人工判断。','gaps':'缺原始记录。'}
@@ -409,9 +413,83 @@ def check_consistency(folder,profile):
     with launch(folder,profile) as p:
         p.locator('#compareAll').click()
         p.locator('.auditPage.single').wait_for()
-        assert '已记录 0 /' in p.locator('.auditInfo').inner_text()
+        assert p.locator('.auditFilters .on').inner_text()=='需核对 2'
+        assert p.locator('.auditInfo [aria-label="复制本次判断记录"]').inner_text()=='已记录 0 项'
         assert not p.locator('.auditNotes').inner_text().strip()
         print('PASS only layout restored in new process')
+
+
+def check_quiet_scan(folder,profile):
+    project,final=fixture(folder)
+    text=('# 例稿\n随访 18–40.5 months，达标率 70%–90% [1, 2]。\n'
+          '随访 18–40.5 months。时长 30 min。时长 0.5 h。\n'
+          '加权比例 3/10 [55%]。另有 1/3（33.3%）。\n')
+    final.write_text(text,encoding='utf-8')
+    original=final.read_bytes()
+    with launch(folder,profile) as p:
+        p.locator('#compare').click()
+        p.get_by_text('未发现需核对的数值疑点',exact=True).wait_for()
+        assert not p.locator('#panel .auditQuote, #actions button').count()
+        p.locator('#compareAll').click()
+        p.locator('#audit .auditFilters').wait_for()
+        assert p.locator('.auditFilters .on').inner_text()=='需核对 0'
+        assert not p.locator('#audit .auditMatrix, #audit .auditBottom, #audit .pager').count()
+        p.screenshot(path=TEMP/'quiet.png')
+        p.get_by_label('筛选核对项').fill('70%')
+        p.get_by_label('筛选核对项').press('Enter')
+        assert p.locator('.auditText mark').inner_text()=='70%–90%'
+        assert not p.locator('.pager').count()
+        p.get_by_role('button',name='清除',exact=True).click()
+        p.locator('#audit .empty').wait_for()
+        p.get_by_role('button',name='浏览全部摘录',exact=True).click()
+        assert p.locator('.auditFilters .on').inner_text()=='全部摘录'
+        p.get_by_role('button',name='需核对 0',exact=True).click()
+        p.keyboard.press('Escape')
+        assert not p.evaluate("CSS.highlights.has('metric')")
+        pick(p,'40.5',occurrence=1,action='#comparePick')
+        p.locator('#panel .auditQuote').wait_for()
+        assert p.locator('#panel .auditText mark').inner_text()=='18–40.5 months'
+        assert p.locator('#panel .pager span').inner_text()=='2 / 2'
+        assert p.evaluate("String([...CSS.highlights.get('metric')][0])")=='18–40.5 months'
+        p.get_by_role('button',name='返回疑点',exact=True).click()
+        assert not p.locator('#panel .auditQuote, #actions button').count()
+        assert not p.evaluate("CSS.highlights.has('metric')")
+    assert original==final.read_bytes() and not list((project/'.yanjian/jobs').glob('*/request.json'))
+    print('PASS no default busywork, full index search, range selection, return to empty review')
+
+
+def check_citation_map(folder,profile):
+    project,original=fixture(folder)
+    draft=project/'06_draft/en/merged.md'
+    draft.parent.mkdir()
+    draft.write_text('# Second manuscript\n\n🚲 Repeated [P042-p4-s7]. Repeated [P042-p1-s2].\n',encoding='utf-8')
+    renderer=Path(os.environ.get('KINAX_SCRIPTS',ROOT.parent/'skills/kinax/scripts'))/'render_citations.py'
+    for style in ('numeric','apa'):
+        output=project/f'07_final/{style}.md'
+        subprocess.run([sys.executable,'-I','-B','-X','utf8',renderer,project,'--input',draft,
+                        '--output',output,'--style',style,'--no-update-meta'],check=True)
+    draft.unlink()  # The rendered copies retain their own bindings without this draft.
+    with launch(project/'07_final/numeric.md',profile) as p:
+        p.locator('#panel .source').wait_for()
+        assert p.locator('.cite.mapped').count()==2
+        assert 'does not establish causality' in p.locator('.source .text').inner_text()
+        p.locator('.cite').nth(1).click()
+        p.get_by_text('The study included 80 adults.',exact=True).wait_for()
+        assert p.locator('#panel .chips button').all_inner_texts()==['P042-p1-s2']
+        p.locator('[data-file="07_final/apa.md"]').click()
+        p.locator('#panel .source').wait_for()
+        assert p.locator('.cite.mapped').all_inner_texts()==['(Lee et al., 2025)']*2
+        assert 'does not establish causality' in p.locator('.source .text').inner_text()
+        p.locator(f'[data-file="07_final/{original.name}"]').click()
+        p.locator('.cite.exact').first.wait_for()
+        assert p.locator('.cite.exact').count()==2
+        numeric=project/'07_final/numeric.md'
+        numeric.write_bytes(b'Edit\n'+numeric.read_bytes())
+        p.locator('[data-file="07_final/numeric.md"]').click()
+        p.locator('#panel .warn').filter(has_text='版本不符').wait_for()
+        assert p.locator('.cite.paper').count()==2
+        assert not p.locator('#panel .source,#actions button').count()
+    print('PASS real numeric and APA maps, UTF-16, independent manuscripts, missing draft, stale copy')
 
 
 def check_upgrade(folder,profile,legacy):
@@ -446,6 +524,8 @@ if __name__=='__main__':
     else:
         check_review(temp/'workspace',temp)
         check_consistency(temp/'audit',temp)
+        check_quiet_scan(temp/'quiet',temp)
+        check_citation_map(temp/'maps',temp)
         if os.environ.get('EMA_V1_EXE'):
             upgrade=Path(tempfile.mkdtemp(prefix='yanjian-test-',dir=TEMP))
             check_upgrade(upgrade/'workspace',upgrade,Path(os.environ['EMA_V1_EXE']))

@@ -1,5 +1,12 @@
 # 版本记录
 
+## [v2.3.0 · KINAX 引文对照表与 EMA 精确回源](https://github.com/ROMISUKI/kinax/releases/tag/v2.3.0)
+
+- KINAX 渲染正式 Markdown 时逐处保留数字和作者年份引文对应的段落，生成[可搜索的对照表](docs/fact-check.md#生成正式引用)。同版旧稿可用 `--map-only` 补表。
+- 正式出稿时，遇到裸文献编号、反引号内的编号及可识别的手写引文，会按行提示并停止写入。重复引用同一篇论文时，每处都要标明所依据的原文段落。
+- EMA 读取每份终稿自己的绑定，在稿件变化后停用过期位置。仅有文献级出处的条目单独标识。
+- [全稿核对](ema/README.md#全文数据对照)默认列出具体数值疑点，完整保留范围，其他数值按需查阅。
+
 ## [v2.2.0 · KINAX 整稿审阅与内容定稿](https://github.com/ROMISUKI/kinax/releases/tag/v2.2.0)
 
 - [确认大纲](docs/research-synthesis.md)前，用关键原文、相近工作和反例判断研究问题能回答到哪一步。

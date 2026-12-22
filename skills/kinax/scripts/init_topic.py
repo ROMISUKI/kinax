@@ -107,6 +107,7 @@ def build_topic_agents(title: str, mode: str) -> str:
         f"- **成品目标**：待补充（如：严谨中文专题报告 / 完整学术综述 / 循证医学综述）\n"
         "- **成稿语言**：中文 / English / 双语（独立于检索语种）；目标读者、期刊规范和作者样稿：有则记录。\n"
         f"- **引用风格**：`numeric`（可改为 `apa`）\n"
+        "- **引文回源**：每次引用都用完整段落锚点。每份 Markdown 终稿由本版 KINAX 的 `render_citations.py` 从对应合稿生成，并在 `06_draft/citation_maps/` 保留同名 HTML 和 JSON。改引文回合稿重渲染。\n"
         f"{extra}"
         f"- **时间窗与语种**：时间窗 = 待填（如近 5 年 + 奠基经典）；语种 = 中英文双轨（中文核心须按中华/CSCD/北大核心对标分级，不得因缺英文摘要或低国际被引误杀）\n"
         f"- **纳入标准（Inclusion）**：待填（核心研究对象、干预/方法、主要结局或指标）\n"
@@ -248,6 +249,7 @@ def build_topic_guide(title: str, mode: str) -> str:
         "| `03_cards/` + `04_matrix.md` | 单篇结构化卡片 + 全局横向对比矩阵 | 主控定 Schema → 分批抽卡 → 统一汇总矩阵 |\n"
         "| `05_outline.md` | 分类树 + 缺口清单 + 章节绑定蓝图 | **★ 唯一强制人工审改关口** |\n"
         "| `06_draft/` | `sec_XX.md`、`merged.md`、`writing_review.md`、`audit_report.md` | 作者分节精写 → 独立整稿审稿 → 另起事实核查 |\n"
+        "| `06_draft/citation_maps/` | 每份 Markdown 终稿的逐处引文对照表 | 出稿时自动生成；作者可查 HTML，EMA 读取 JSON |\n"
         "| `07_final/` | `final.md` 为带正式引用的内容稿 | `render_citations.py` 渲染；按需另做投稿排版 |\n"
         "| `_scripts/` | 本课题临时脚本（不在根目录散落 `.py`） | 按需存放 |\n\n"
         "---\n\n"
@@ -286,13 +288,13 @@ def build_topic_guide(title: str, mode: str) -> str:
         "### Stage 5：分节回读原文 MD 精写草稿\n"
         f"- **本模式要点**：{info['stage5_tip']}\n"
         "- **提示词示例（每次写 1~2 节最稳）**：\n"
-        "  > 按 `05_outline.md` 和 Stage 5 规则，撰写第 1 节与第 2 节至 `06_draft/sec_01.md`、`sec_02.md`。写每节前必须回读本节绑定的 `02_clean_md/Pxxx.md` 原文，句尾紧跟 `[P001-pY-sZ]` 锚点；原文无法支撑处直接标 `[MATERIAL GAP]`，严禁编造。\n\n"
+        "  > 按 `05_outline.md` 和 Stage 5 规则，撰写第 1 节与第 2 节至 `06_draft/sec_01.md`、`sec_02.md`。写每节前必须回读本节绑定的 `02_clean_md/Pxxx.md` 原文，每次引用都紧跟实际段落锚点，重复引用和图表也一样。勿用裸编号、反引号或手写正式引文代替；原文无法支撑处直接标 `[MATERIAL GAP]`，严禁编造。\n\n"
         "### Stage 5.5：独立整稿审稿（交给主代理，不把整段指令转给首读者）\n"
         "  > 按顺序合并分节稿为 `06_draft/merged.md`。按 `writing-review.md` 请独立审稿人首读整稿，带齐各语种摘要、图表和附录。先收回读者判断及未读范围，再补 `05_outline.md`、`04_matrix.md`、文献目录、可调阅的原文及已有刊规和样稿。保留两轮原话，在 `06_draft/writing_review.md` 按编号回应，先处理影响主线的问题。无法隔离则标待审。需要润色时另存前后快照，用 `paper_check.py compare` 对照。更新分节稿、合稿和 `STATUS.md`。\n\n"
         "### Stage 6：集中回源与内容定稿\n"
         f"- **本模式核查重点**：{info['stage6_extra']}\n"
         "  > 主控先接续整稿审稿，另起独立只读核查。按 `fact-check-rubric.md` 先收风险判断，再交带编号的疑点。对照最新版合稿、随稿附件、原文和未引反例，集中核实数字、口径、引文与推断。把逐项决定及修复结果记入 `06_draft/audit_report.md`。只复核改动及关联处；推翻核心答案才重新整稿审读。\n\n"
-        "  > 解决证据缺口后，按 `modules/fact-check.md` 运行 `render_citations.py` 输出 `07_final/final.md`，自动核对锚点。需要 LaTeX 或投稿 PDF 时再按模板排版、编译。更新 `STATUS.md` 记录实际交付。\n"
+        "  > 解决证据缺口后，按 `modules/fact-check.md` 运行 `render_citations.py` 输出 `07_final/final.md`，自动核对锚点并生成 `06_draft/citation_maps/final.html` 和 `final.json`。各语种分别从对应合稿出稿，改动引文回合稿重渲染。需要 LaTeX 或投稿 PDF 时再按模板排版、编译。更新 `STATUS.md` 记录实际交付。\n"
     )
 
 

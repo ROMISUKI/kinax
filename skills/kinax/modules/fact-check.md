@@ -16,6 +16,8 @@
    python3 "<skill_dir>/scripts/render_citations.py" "<课题目录>" --input "06_draft/merged.md" --output "07_final/final.md" --style numeric
    ```
    输出到 `07_final/` 时自动核对同一份文本的锚点，无需另跑 `paper_check.py anchors`。`numeric` 生成 `[1]`，`apa` 生成 `(Author, Year)`。旧稿如有差异，备份在 `06_draft/_history/`。按相对路径把随稿图片带到交付目录，核对图表、题录和未引文献去向。过程记录只写入 `STATUS.md` 等工作文件。
+
+   每份 Markdown 终稿在 `06_draft/citation_maps/` 下有同名 HTML 引文对照表和供 EMA 读取的 JSON。中英文分别指定各自的 `--input` 和 `--output`。收到「引用未绑定段落」时按行号回读原文补齐本处依据；不得移植同篇其他位置的段落、删除引用以过检或在渲染后用脚本另加引文。修改写回合稿后重渲染。既有终稿只需补表时，沿用原参数并加 `--map-only`；无法精确复现就停止，保留原稿。
 4. **排版按委托交付**：`07_final/final.md` 是带正式引用的 Markdown 内容稿。需要 LaTeX 或投稿 PDF 时，按同版内容与目标模板整理 `.tex`、图片及所需文献库，沿用已有工程。按模板实际编译（如 TeX Live 下 `latexmk -xelatex main.tex`），核对 PDF 的图表、引文和交叉引用后交付。仅排版不重审；若更改论断，回到对应内容处理。
 
 按需另导出参考文献原文包：在课题 `_scripts/` 下按引用序和 `meta.json` 区分入选与未入选，复制原 PDF 或将清洗过的 XML/HTML 排版为 PDF，附 UTF-8-BOM CSV 对照表和可点击的 HTML 目录，保留 `01_raw/` 原件。

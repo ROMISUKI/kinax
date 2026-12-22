@@ -19,6 +19,24 @@ const changed='Original statement that appeared more than once ';
 const amb=C.trace(changed+'[1]。'+bib,{...p,draft:changed+'[P042-s1]。\n'+changed+'[P042-s2]。'});
 assert.equal(amb[0].kind,'candidates');
 assert.deepEqual(amb[0].keys,['P042-s1','P042-s2']);
+const document='07_final/second.md', sha='a'.repeat(64);
+const mapped='🚲 [1] [1] [1] [1, 2]'+bib;
+const map={document,sha256:sha,schema:'kinax.citations.v1',style:'numeric',
+  papers:{P042:'1',P006:'2'},locations:{'P042-s1':{line:3},'P042-s2':{line:7},'P006-s1':{line:9}},
+  citations:[{line:1,column:4,label:'[1]',keys:['P042-s2']},{line:1,column:8,label:'[1]',keys:['P042-s1']},
+    {line:1,column:12,label:'[1]',keys:['P042']},{line:1,column:16,label:'[1, 2]',keys:['P042','P006-s1']}]};
+const load=m=>C.citations(mapped,p,document,sha,JSON.stringify(m));
+const valid=load(map);
+assert.deepEqual(valid.hits.map(h=>[h.kind,h.keys]),[
+  ['mapped',['P042-s2']],['mapped',['P042-s1']],['paper',['P042']],['mapped',['P042','P006-s1']]]);
+for(const bad of [{...map,sha256:'b'.repeat(64)},{...map,document:'07_final/final.md'},
+  {...map,locations:{}},{...map,citations:[map.citations[0],map.citations[0]]},
+  {...map,papers:{P042:'2',P006:'1'}},{...map,citations:[{...map.citations[0],column:3}]}]) {
+  const x=load(bad);
+  assert.ok(x.warning && x.hits.length===4);
+  assert.ok(x.hits.every(h=>h.kind==='paper'&&h.keys.every(k=>!k.includes('-s'))));
+}
+assert.ok(C.citations(mapped,p,document,sha,'{').warning);
 for (const [x,y] of [['本研究的研究结果可能提示','结果可能提示'],['This is a study.','It was a review.'],['😊 \nβ','β \n😊'],['one','two'],['','more'],['less','']]) {
   const d=C.diff(x,y);
   assert.equal(d.map(c=>c.old).join(''),x);
