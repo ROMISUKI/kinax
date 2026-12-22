@@ -3,6 +3,7 @@
 <p align="center">
   <a href="INSTALL.md"><strong>安装 KINAX</strong></a> ·
   <a href="docs/workflow.md">工作流指南</a> ·
+  <a href="docs/examples/english-review.md">英文综述实例</a> ·
   <a href="ema/README.md">EMA · 绘马</a> ·
   <a href="https://github.com/ROMISUKI/kinax/releases">下载与更新</a>
 </p>
@@ -28,6 +29,12 @@
 
 **手动下载**　[KINAX Skill](https://github.com/ROMISUKI/kinax/releases/latest/download/KINAX-Skill.zip) · [EMA.exe](https://github.com/ROMISUKI/kinax/releases/latest/download/EMA.exe) · [Windows x64 整套](https://github.com/ROMISUKI/kinax/releases/latest/download/KINAX-Windows.zip) · [SHA-256](https://github.com/ROMISUKI/kinax/releases/latest/download/SHA256SUMS.txt)
 
+## 英文综述实例：为什么同一项研究有两个成功率？
+
+同样是 45 颗牙达到成功标准，审稿人追问：**中途改用其他方案的 19 颗牙，算进分母了吗？** 从开始治疗算，成功率是 **60.0%（45/75）**；只看完成原方案的牙，成功率是 **80.4%（45/56）**。修订稿把两个结果和各自的分母一起写进了正文和表格。
+
+[看完整案例：82 篇文献，35 项审稿意见](docs/examples/english-review.md) · [EMA 实机截图](docs/examples/english-review.md#在-ema-里读这份定稿) · [用自己的稿件试一次](docs/examples/english-review.md#用自己的稿件试一次)
+
 ## 你想做什么？
 
 点左栏看用法、所需材料和交付结果。右栏是对应的 Agent 执行规则。
@@ -51,6 +58,10 @@
 点引文看原文，划选文字写批注，把任务交给自己的 Agent。收到建议后，逐处勾选差异、预览和撤销。**允许参考整章，也可以只允许改动一句话。**
 
 写作时，划选一个数值就能在侧栏查看同一指标的其他写法。投稿前打开[全稿核对](ema/README.md#全文数据对照)，用矩阵横看摘要、正文与表格，或逐条对读原句和出处。切换布局时，当前位置、勾选的材料与判断都跟着走。
+
+![EMA 数据对照：英文综述中高亮的 92.8%（26/28）与右栏的比例复算提示](docs/examples/ema-ratio.png)
+
+**这处 92.8% 该改吗？** 26 ÷ 28 换算成百分比，保留一位小数是 92.9%，但原论文的结果段确实写了 92.8%。[看原文报告值和复算值分别怎么写](docs/examples/english-review.md#核对一个百分比)。
 
 EMA 本身不调用模型。可直接打开 Markdown 或 TeX，在本机阅读和批注。KINAX 为每份 Markdown 终稿生成[引文对照表](docs/fact-check.md#生成正式引用)，点击同一文献的不同引用，可分别回到各自绑定的原文段落。
 

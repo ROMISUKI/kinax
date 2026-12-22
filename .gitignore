@@ -51,6 +51,9 @@ STATUS.md
 _scripts/
 *.h5ad
 
+# Original screenshots may include unpublished manuscript text
+/photo/
+
 # EMA: private jobs, translations, builds and local test profiles
 .yanjian/
 /ema/dist/
