@@ -14,7 +14,9 @@
 
 两者可以单独使用，也可以共用一个课题文件夹。
 
-**[写综述、审论文、查引文：6 页上手图解](docs/KINAX-Guide.pdf)** · [下载 PDF](https://raw.githubusercontent.com/ROMISUKI/kinax/main/docs/KINAX-Guide.pdf) · [下载图中的 EMA 示例稿（ZIP）](https://raw.githubusercontent.com/ROMISUKI/kinax/main/docs/examples/EMA-Quickstart.zip)
+**[KINAX 科研工作流使用指南（16 页）](docs/KINAX-Guide.pdf)** · [下载 PDF](https://raw.githubusercontent.com/ROMISUKI/kinax/main/docs/KINAX-Guide.pdf) · [下载 EMA 配套示例稿（ZIP）](https://raw.githubusercontent.com/ROMISUKI/kinax/main/docs/examples/EMA-Quickstart.zip)
+
+第 3–7 页讲安装、写作和审稿，第 8–10 页用英文综述实例说明怎样核对证据。下载示例稿后，可跟着第 11–14 页在 EMA 里查引文、比数据、逐处采纳修改。第 15 页有 7 条可直接复制给 Agent 的指令。
 
 ## 开始使用
 
