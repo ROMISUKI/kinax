@@ -14,7 +14,7 @@
 
 两者可以单独使用，也可以共用一个课题文件夹。
 
-**[使用指南与案例（PDF，16 页）](docs/KINAX-Guide.pdf)** · [直接下载](https://raw.githubusercontent.com/ROMISUKI/kinax/main/docs/KINAX-Guide.pdf)
+**[写综述、审论文、查引文：6 页上手图解](docs/KINAX-Guide.pdf)** · [下载 PDF](https://raw.githubusercontent.com/ROMISUKI/kinax/main/docs/KINAX-Guide.pdf) · [下载图中的 EMA 示例稿（ZIP）](https://raw.githubusercontent.com/ROMISUKI/kinax/main/docs/examples/EMA-Quickstart.zip)
 
 ## 开始使用
 
